@@ -14,7 +14,7 @@ class LiquipediaClient:
 
     def __init__(self):
         self.headers = {
-            "User-Agent": "D2-Megatracker/2.0 (https://github.com/Al1Nad1/dota2-telegram-bot)",
+            "User-Agent": "D2-TB-TelegramBot/2.0 (https://github.com/Al1Nad1/dota2-telegram-bot)",
             "Accept-Encoding": "gzip",
         }
         self._cache: List[Dict[str, str]] = []

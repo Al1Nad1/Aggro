@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "d2-megatracker"
+name = "d2-tb"
 version = "2.0.0"
-description = "D2-Megatracker — Dota 2 Tier 1 Tournament & Personal Match Telegram Bot"
+description = "Dota 2 Tier 1 Tournament & Personal Match Telegram Bot"
 readme = "README.md"
 requires-python = ">=3.11"
 

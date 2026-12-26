@@ -1,4 +1,4 @@
-# D2-Megatracker — Dota 2 Telegram Match Bot
+# Dota 2 Telegram Match Bot (D2-TB)
 
 ![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
