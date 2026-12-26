@@ -1,7 +1,7 @@
 services:
-  d2-tb:
+  d2-megatracker:
     build: .
-    container_name: d2-tb-bot
+    container_name: d2-megatracker-bot
     restart: unless-stopped
     env_file:
       - .env

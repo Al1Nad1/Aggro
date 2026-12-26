@@ -31,7 +31,7 @@ BUTTONS: Dict[str, Dict[str, str]] = {
 TEXTS: Dict[str, Dict[str, str]] = {
     "en": {
         "welcome": (
-            "🎮 *Dota 2 Bot Online*\n\n"
+            "🎮 *D2-Megatracker Online*\n\n"
             "Use the menu buttons below (or slash commands) to get Tier 1 pro matches and your personal match scorecards.\n"
             "You can switch between **English** and **فارسی** anytime using `🌐 فارسی / English`."
         ),
@@ -64,7 +64,7 @@ TEXTS: Dict[str, Dict[str, str]] = {
     },
     "fa": {
         "welcome": (
-            "🎮 *ربات دوتا ۲ آماده است*\n\n"
+            "🎮 *ربات D2-Megatracker آماده است*\n\n"
             "از دکمه‌های منوی پایین (یا دستورات اسلش) برای دریافت نتایج تورنمنت‌های Tier 1 و بازی‌های شخصی خودتان استفاده کنید.\n"
             "هر زمان خواستید می‌توانید زبان را با `🌐 فارسی / English` تغییر دهید."
         ),

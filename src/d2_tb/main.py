@@ -53,7 +53,7 @@ async def run_bot() -> None:
     await application.start()
     await application.updater.start_polling()
 
-    logger.info("D2-TB Bot started successfully.")
+    logger.info("D2-Megatracker started successfully.")
     stop_event = asyncio.Event()
     try:
         await stop_event.wait()
