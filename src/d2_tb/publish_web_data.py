@@ -41,13 +41,19 @@ async def build_web_data() -> None:
     st = StratzClient()
 
     try:
-        logger.info("[WebData] Fetching OpenDota heroStats, proMatches, leagues & Liquipedia Tier 1...")
-        hero_stats, pro_matches, t1_tournaments, leagues = await asyncio.gather(
+        logger.info("[WebData] Fetching OpenDota heroStats, proMatches, teams, leagues & Liquipedia Tier 1...")
+        hero_stats, pro_matches, t1_tournaments, leagues, teams_raw = await asyncio.gather(
             od.get_hero_stats(force_refresh=True),
             od.get_recent_pro_matches(),
             od.liquipedia.get_tier1_tournaments(force_refresh=True),
             od.get_leagues(force_refresh=True),
+            od._get_json("/teams", timeout_sec=30),
         )
+        team_logos: Dict[int, str] = {
+            int(t["team_id"]): (t.get("logo_url") or "")
+            for t in (teams_raw or [])
+            if isinstance(t, dict) and t.get("team_id")
+        }
 
         # 1. Constants (heroes + items)
         heroes_dict: Dict[str, Dict[str, Any]] = {}
@@ -76,12 +82,16 @@ async def build_web_data() -> None:
 
         # 2. Tier 1 Pro Feed (falls back to recent proMatches if off-season has no Tier 1 games)
         def _pack_pro(m: Dict[str, Any], is_t1: bool) -> Dict[str, Any]:
+            rtid = m.get("radiant_team_id")
+            dtid = m.get("dire_team_id")
             return {
                 "match_id": m.get("match_id"),
                 "league_name": m.get("league_name") or "Pro League",
                 "tier1": is_t1,
                 "radiant_name": m.get("radiant_name") or "Radiant",
                 "dire_name": m.get("dire_name") or "Dire",
+                "radiant_logo": team_logos.get(int(rtid), "") if rtid else "",
+                "dire_logo": team_logos.get(int(dtid), "") if dtid else "",
                 "radiant_score": m.get("radiant_score", 0),
                 "dire_score": m.get("dire_score", 0),
                 "radiant_win": bool(m.get("radiant_win")),

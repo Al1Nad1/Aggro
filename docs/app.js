@@ -76,6 +76,19 @@ function itemImg(id) {
   return key ? `${STATE.constants.cdn_item_base}/${key}.png` : "";
 }
 
+function teamLogoHtml(url, name, sizeClass = "") {
+  const initials = (name || "T")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+  if (url) {
+    return `<img class="team-logo ${sizeClass}" src="${esc(url)}" alt="${esc(name)}" onerror="this.outerHTML='<span class=\\'team-mono ${sizeClass}\\'>${esc(initials)}</span>'" />`;
+  }
+  return `<span class="team-mono ${sizeClass}">${esc(initials)}</span>`;
+}
+
 function applyLang() {
   const dict = I18N[STATE.lang] || I18N.en;
   document.documentElement.lang = STATE.lang;
@@ -235,9 +248,15 @@ function renderProFeed(filter = "") {
       <div class="match-card" data-mid="${m.match_id}">
         <div class="mc-league">🏆 ${esc(m.league_name)}</div>
         <div class="mc-teams">
-          <span class="mc-team ${m.radiant_win ? "win" : ""}">${esc(m.radiant_name)}</span>
+          <div class="mc-side">
+            ${teamLogoHtml(m.radiant_logo, m.radiant_name)}
+            <span class="mc-team ${m.radiant_win ? "win" : ""}">${esc(m.radiant_name)}</span>
+          </div>
           <span class="mc-score">${m.radiant_score} - ${m.dire_score}</span>
-          <span class="mc-team ${!m.radiant_win ? "win" : ""}" style="text-align:right">${esc(m.dire_name)}</span>
+          <div class="mc-side dire">
+            <span class="mc-team ${!m.radiant_win ? "win" : ""}">${esc(m.dire_name)}</span>
+            ${teamLogoHtml(m.dire_logo, m.dire_name)}
+          </div>
         </div>
         <div class="mc-foot">
           <span>⏱ ${fmtTime(m.duration)}</span>
@@ -417,6 +436,8 @@ async function analyzeMatch(matchId) {
 
     const radName = m.radiant_team?.name || m.radiant_name || "RADIANT";
     const direName = m.dire_team?.name || m.dire_name || "DIRE";
+    const radLogo = m.radiant_team?.logo_url || "";
+    const direLogo = m.dire_team?.logo_url || "";
     const radPlayers = m.players.filter((p) => p.player_slot < 128);
     const direPlayers = m.players.filter((p) => p.player_slot >= 128);
 
@@ -425,37 +446,78 @@ async function analyzeMatch(matchId) {
         ${players.map((p) => {
           const h = heroInfo(p.hero_id);
           const items = [0,1,2,3,4,5].map((i) => itemImg(p[`item_${i}`]));
+          const neutral = itemImg(p.item_neutral);
           return `<div class="p-card ${isDire ? "dire" : ""}">
             <div class="p-card-head"><span class="p-lvl">${p.level || 1}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name || p.personaname || "Anonymous")}</span></div>
             <img class="hero" src="${esc(h.img)}" alt="${esc(h.name)}" />
             <div class="p-stats"><span style="color:var(--gold)">🪙 ${fmtK(p.net_worth || p.total_gold || 0)}</span><span>${p.kills}/${p.deaths}/${p.assists}</span></div>
-            <div class="p-stats" style="color:var(--muted);font-size:10px"><span>GPM ${p.gold_per_min} / XPM ${p.xp_per_min}</span><span>LH ${p.last_hits}/${p.denies}</span></div>
+            <div class="p-substats"><span>GPM <b>${p.gold_per_min}</b> / XPM <b>${p.xp_per_min}</b></span><span>LH ${p.last_hits}/${p.denies}</span></div>
             <div class="items-6">${items.map((src) => src ? `<img src="${esc(src)}" />` : `<div class="item-empty"></div>`).join("")}</div>
+            <div class="p-extras">
+              <div class="aghs-row">
+                <span class="aghs-chip ${p.aghanims_scepter ? "on-scepter" : ""}">★ AGHS</span>
+                <span class="aghs-chip ${p.aghanims_shard ? "on-shard" : ""}">♦ SHARD</span>
+              </div>
+              <div class="neutral-orb">${neutral ? `<img src="${esc(neutral)}" />` : ""}</div>
+            </div>
           </div>`;
         }).join("")}
       </div>`;
 
-    el.innerHTML = `
-      <div class="mvp-banner">
-        <div class="mvp-left">
-          <div>
-            <div class="mvp-tag">${esc(m.league?.name || "DOTA 2 MATCH")} &bull; ⏱ ${fmtTime(m.duration)} &bull; ID ${m.match_id}</div>
-            <div class="mvp-hero">
-              <span style="color:var(--green)">${esc(radName)} ${m.radiant_score}</span>
-              &nbsp;vs&nbsp;
-              <span style="color:var(--red)">${m.dire_score} ${esc(direName)}</span>
+    const pb = (m.picks_bans || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+    const radPicks = pb.filter((x) => x.is_pick && x.team === 0);
+    const direPicks = pb.filter((x) => x.is_pick && x.team === 1);
+    const bans = pb.filter((x) => !x.is_pick);
+    const draftHtml = pb.length
+      ? `<div class="panel">
+          <div class="panel-title"><span>Picks &amp; Bans Draft</span><span>${bans.length} Bans</span></div>
+          <div class="draft-wrap">
+            <div>
+              <div class="muted" style="margin-bottom:6px;color:var(--green);font-weight:800">${esc(radName)} Picks</div>
+              <div class="draft-team-row">${radPicks.map((x) => `<div class="draft-pick"><img src="${esc(heroInfo(x.hero_id).img)}" /><div class="draft-ord">#${(x.order || 0) + 1}</div></div>`).join("")}</div>
+            </div>
+            <div>
+              <div class="muted" style="margin-bottom:6px;color:var(--red);font-weight:800">${esc(direName)} Picks</div>
+              <div class="draft-team-row">${direPicks.map((x) => `<div class="draft-pick"><img src="${esc(heroInfo(x.hero_id).img)}" /><div class="draft-ord">#${(x.order || 0) + 1}</div></div>`).join("")}</div>
             </div>
           </div>
+          ${bans.length ? `<div class="bans-strip">${bans.map((x) => `<div class="ban-chip" title="${esc(heroInfo(x.hero_id).name)}"><img src="${esc(heroInfo(x.hero_id).img)}" /></div>`).join("")}</div>` : ""}
+        </div>`
+      : "";
+
+    el.innerHTML = `
+      <div class="match-banner">
+        <div class="mb-side">
+          <div class="mb-score rad">${m.radiant_score}</div>
+          ${teamLogoHtml(radLogo, radName, "lg")}
+          <div class="mb-name rad">${esc(radName)}</div>
         </div>
-        <div class="source-pill" style="color:var(--gold);font-weight:900">🏆 WINNER: ${esc(m.radiant_win ? radName : direName)}</div>
+        <div class="mb-center">
+          <div class="mb-league">${esc(m.league?.name || "DOTA 2 MATCH")}</div>
+          <div class="mb-dur">⏱ ${fmtTime(m.duration)}</div>
+          <div class="mb-win">🏆 WINNER: ${esc(m.radiant_win ? radName : direName)} &bull; ID ${m.match_id}</div>
+        </div>
+        <div class="mb-side dire">
+          <div class="mb-name dire">${esc(direName)}</div>
+          ${teamLogoHtml(direLogo, direName, "lg")}
+          <div class="mb-score dire">${m.dire_score}</div>
+        </div>
       </div>
 
       <div class="panel">
-        <div class="panel-title"><span style="color:var(--green)">${esc(radName)}</span><span>${m.radiant_score} Kills</span></div>
+        <div class="panel-title">
+          <span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)}</span>
+          <span>${m.radiant_score} Kills</span>
+        </div>
         ${renderTeam(radPlayers, false)}
-        <div class="panel-title" style="margin-top:12px"><span style="color:var(--red)">${esc(direName)}</span><span>${m.dire_score} Kills</span></div>
+        <div class="panel-title" style="margin-top:14px">
+          <span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)}</span>
+          <span>${m.dire_score} Kills</span>
+        </div>
         ${renderTeam(direPlayers, true)}
       </div>
+
+      ${draftHtml}
 
       <div class="panel">
         <div class="panel-title"><span>Gold (Yellow) &amp; XP (Blue) Advantage</span><span>▲ ${esc(radName)} / ▼ ${esc(direName)}</span></div>
