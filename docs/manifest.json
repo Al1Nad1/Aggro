@@ -1,0 +1,18 @@
+{
+  "name": "D2-MegaTracker — Dota 2 Analytics & Meta",
+  "short_name": "D2-MegaTracker",
+  "description": "Tier 1 Dota 2 pro matches, STRATZ per-rank & per-position meta, personal stats & match analyzer.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#090b0f",
+  "theme_color": "#0b0d12",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

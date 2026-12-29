@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>D2-MegaTracker — Dota 2 Pro, Meta &amp; Match Analytics</title>
+  <meta name="description" content="Tier 1 Dota 2 pro matches, STRATZ Per-Rank x Pos 1-5 Meta, Player Profiles, and Live Match Analytics." />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="D2-MegaTracker" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="./icon.svg" alt="D2-MegaTracker" class="brand-logo" />
+        <div>
+          <div class="brand-title">D2-MEGATRACKER</div>
+          <div class="brand-sub" data-i18n="tagline">Pro Matches &bull; STRATZ Meta &bull; Analytics</div>
+        </div>
+      </div>
+
+      <nav class="desktop-nav">
+        <button class="nav-btn active" data-tab="meta">📊 <span data-i18n="tab_meta">Patch Meta</span></button>
+        <button class="nav-btn" data-tab="pro">🏆 <span data-i18n="tab_pro">Tier 1 Pro</span></button>
+        <button class="nav-btn" data-tab="profile">👤 <span data-i18n="tab_profile">Profile</span></button>
+        <button class="nav-btn" data-tab="analyze">🔎 <span data-i18n="tab_analyze">Analyze</span></button>
+      </nav>
+
+      <div class="top-actions">
+        <button id="installBtn" class="pill-btn accent hidden">📲 <span data-i18n="install_app">Install App</span></button>
+        <button id="langBtn" class="pill-btn">🌐 فارسی</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: PATCH META (STRATZ PER RANK x POS 1-5) -->
+    <section id="tab-meta" class="tab-view active">
+      <div class="section-head">
+        <div>
+          <h1 data-i18n="meta_title">Per-Rank Meta — Top 5 By Position</h1>
+          <p class="muted" id="metaUpdated">Loading live STRATZ &amp; OpenDota data...</p>
+        </div>
+      </div>
+
+      <div id="rankSelector" class="rank-pills"></div>
+      <div id="metaMvpBar"></div>
+      <div id="metaGrid" class="pos-grid"></div>
+      <div id="metaMostPicked" class="most-picked-bar"></div>
+    </section>
+
+    <!-- TAB 2: TIER 1 PRO MATCHES -->
+    <section id="tab-pro" class="tab-view">
+      <div class="section-head">
+        <div>
+          <h1 data-i18n="pro_title">Tier 1 Pro Tournament Feed</h1>
+          <p class="muted" id="proUpdated">Liquipedia Tier 1 Events + OpenDota Pro Matches</p>
+        </div>
+        <div class="search-inline">
+          <input id="proFilterInput" type="search" placeholder="Filter team or tournament..." data-i18n-placeholder="pro_filter_ph" />
+        </div>
+      </div>
+
+      <div id="tournamentsChips" class="chips-wrap"></div>
+      <div id="proMatchesGrid" class="matches-grid"></div>
+    </section>
+
+    <!-- TAB 3: PLAYER PROFILE -->
+    <section id="tab-profile" class="tab-view">
+      <div class="section-head">
+        <div>
+          <h1 data-i18n="profile_title">Player Profile &amp; 20-Game Form</h1>
+          <p class="muted" data-i18n="profile_sub">Enter any Steam32 / Dota 2 Friend ID for live stats</p>
+        </div>
+        <form id="profileForm" class="search-inline">
+          <input id="playerIdInput" type="text" inputmode="numeric" placeholder="Steam32 ID..." />
+          <button type="submit" class="action-btn" data-i18n="load_btn">Load</button>
+        </form>
+      </div>
+      <div id="profileContent"></div>
+    </section>
+
+    <!-- TAB 4: ANALYZE ANY MATCH -->
+    <section id="tab-analyze" class="tab-view">
+      <div class="section-head">
+        <div>
+          <h1 data-i18n="analyze_title">Match Deep-Dive Analyzer</h1>
+          <p class="muted" data-i18n="analyze_sub">Scorecard, Gold/XP Graph, Laning, Benchmarks, Vision &amp; Item Timings</p>
+        </div>
+        <form id="analyzeForm" class="search-inline">
+          <input id="matchIdInput" type="text" inputmode="numeric" placeholder="Match ID (e.g. 9110755125)..." />
+          <button type="submit" class="action-btn" data-i18n="analyze_btn">Analyze</button>
+        </form>
+      </div>
+      <div id="analyzeContent"></div>
+    </section>
+  </main>
+
+  <!-- MOBILE BOTTOM APP TAB BAR -->
+  <nav class="mobile-nav">
+    <button class="m-nav-btn active" data-tab="meta"><span>📊</span><small data-i18n="tab_meta">Meta</small></button>
+    <button class="m-nav-btn" data-tab="pro"><span>🏆</span><small data-i18n="tab_pro">Pro</small></button>
+    <button class="m-nav-btn" data-tab="profile"><span>👤</span><small data-i18n="tab_profile">Profile</small></button>
+    <button class="m-nav-btn" data-tab="analyze"><span>🔎</span><small data-i18n="tab_analyze">Analyze</small></button>
+  </nav>
+
+  <script src="./app.js"></script>
+</body>
+</html>
