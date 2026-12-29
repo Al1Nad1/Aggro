@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1280px;
+    height: 740px;
+    background: #090b0f;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #e5e7eb;
+    overflow: hidden;
+  }
+  .frame {
+    width: 1280px;
+    height: 740px;
+    background: radial-gradient(circle at 50% 25%, #1c2029 0%, #0c0e13 75%);
+    border: 4px solid #8c6b2e;
+    box-shadow: inset 0 0 0 2px #3b2d12, inset 0 0 30px rgba(0,0,0,0.85);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .header {
+    height: 54px;
+    background: linear-gradient(180deg, rgba(35,31,24,0.92) 0%, rgba(16,18,22,0.96) 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+  }
+  .h-team { font-size: 18px; font-weight: 800; text-transform: uppercase; }
+  .h-team.rad { color: #4ade80; }
+  .h-team.dire { color: #f87171; }
+  .h-center { text-align: center; }
+  .h-title { font-size: 13px; font-weight: 800; color: #fbbf24; letter-spacing: 1.4px; text-transform: uppercase; }
+  .h-sub { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+
+  .panel {
+    background: linear-gradient(180deg, #141820 0%, #0d1015 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 4px;
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+    color: #d4af37;
+    text-transform: uppercase;
+    border-bottom: 1px solid rgba(212,175,55,0.28);
+    padding-bottom: 5px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* TOP: LANING PHASE */
+  .lanes-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .lane-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    padding: 7px 10px;
+  }
+  .lane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .lane-name { font-size: 12px; font-weight: 800; color: #f3f4f6; letter-spacing: 0.8px; }
+  .lane-badge {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 10px;
+  }
+  .lane-badge.rad { background: rgba(74,222,128,0.18); color: #86efac; border: 1px solid rgba(74,222,128,0.4); }
+  .lane-badge.dire { background: rgba(248,113,113,0.18); color: #fca5a5; border: 1px solid rgba(248,113,113,0.4); }
+  .lane-badge.even { background: rgba(251,191,36,0.15); color: #fde047; border: 1px solid rgba(251,191,36,0.35); }
+  .lane-vs {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+  .lane-heroes { display: flex; gap: 4px; align-items: center; }
+  .lane-heroes.dire { justify-content: flex-end; }
+  .lane-heroes img { width: 42px; height: 26px; border-radius: 3px; object-fit: cover; border: 1px solid #374151; }
+  .lane-stats { font-size: 10.5px; color: #cbd5e1; text-align: center; font-weight: 700; }
+  .lane-stats b.rad { color: #4ade80; }
+  .lane-stats b.dire { color: #f87171; }
+
+  /* BOTTOM: BENCHMARKS + VISION */
+  .bottom-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .bench-table {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1;
+    justify-content: space-between;
+  }
+  .bench-head, .bench-row {
+    display: grid;
+    grid-template-columns: 155px 1fr 1fr 1fr 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+  }
+  .bench-head {
+    font-size: 10px;
+    font-weight: 800;
+    color: #9ca3af;
+    text-transform: uppercase;
+    padding: 0 4px;
+  }
+  .bench-row {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-left: 3px solid #4ade80;
+    border-radius: 3px;
+    padding: 4px 6px;
+  }
+  .bench-row.dire { border-left-color: #f87171; }
+  .b-player { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .b-player img { width: 36px; height: 22px; border-radius: 2px; object-fit: cover; flex-shrink: 0; }
+  .b-name { font-weight: 700; color: #f3f4f6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-cell { display: flex; flex-direction: column; gap: 2px; }
+  .bar-val { font-size: 10px; font-weight: 700; display: flex; justify-content: space-between; }
+  .bar-track { height: 6px; background: #1f242e; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; }
+  .pct-gold { color: #fde047; }
+  .pct-green { color: #4ade80; }
+  .pct-mid { color: #cbd5e1; }
+  .avg-badge {
+    text-align: center;
+    font-weight: 900;
+    font-size: 12px;
+    padding: 3px 4px;
+    border-radius: 4px;
+    background: rgba(251,191,36,0.14);
+    color: #fde047;
+    border: 1px solid rgba(251,191,36,0.35);
+  }
+
+  /* SUPPORT & VISION */
+  .vision-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+  }
+  .ward-top {
+    display: grid;
+    grid-template-columns: 195px 1fr;
+    gap: 10px;
+    align-items: center;
+  }
+  .ward-map {
+    width: 195px;
+    height: 195px;
+    background: #131c16;
+    border: 2px solid #7c5e27;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .ward-map svg { width: 100%; height: 100%; display: block; }
+  .vision-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .v-stat {
+    background: rgba(255,255,255,0.035);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .v-stat-lbl { font-size: 9.5px; color: #9ca3af; font-weight: 700; text-transform: uppercase; }
+  .v-stat-vals { font-size: 14px; font-weight: 900; margin-top: 2px; }
+  .v-stat-vals .rad { color: #4ade80; }
+  .v-stat-vals .dire { color: #f87171; }
+
+  .sup-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    justify-content: space-between;
+  }
+  .sup-row {
+    display: grid;
+    grid-template-columns: 120px 1fr 1fr 1fr 1fr;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    background: rgba(255,255,255,0.03);
+    border-left: 3px solid #4ade80;
+    border-radius: 3px;
+    padding: 4px 6px;
+    text-align: center;
+  }
+  .sup-row.dire { border-left-color: #f87171; }
+  .sup-head {
+    display: grid;
+    grid-template-columns: 120px 1fr 1fr 1fr 1fr;
+    font-size: 9.5px;
+    font-weight: 800;
+    color: #9ca3af;
+    text-align: center;
+    padding: 0 6px;
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="header">
+    <span class="h-team rad">{{ radiant_name }}</span>
+    <div class="h-center">
+      <div class="h-title">Laning Breakdown, Hero Benchmarks &amp; Vision Control</div>
+      <div class="h-sub">{{ league_name }} &bull; {{ duration_str }} &bull; Match {{ match_id }} &bull; Slide {{ slide_num }}/{{ total_slides }}</div>
+    </div>
+    <span class="h-team dire">{{ dire_name }}</span>
+  </div>
+
+  <!-- TOP: 10-MIN LANING PHASE -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>10-Minute Laning Phase Breakdown</span>
+      <span style="font-size:10px;color:#9ca3af;font-weight:600;">Gold @ 10m &amp; Last Hits @ 10m</span>
+    </div>
+    <div class="lanes-grid">
+      {% for ln in lanes %}
+      <div class="lane-card">
+        <div class="lane-head">
+          <span class="lane-name">{{ ln.name }}</span>
+          <span class="lane-badge {{ ln.winner_cls }}">{{ ln.winner_text }}</span>
+        </div>
+        <div class="lane-vs">
+          <div class="lane-heroes">
+            {% for h in ln.rad_heroes %}<img src="{{ h }}" />{% endfor %}
+          </div>
+          <div class="lane-stats">
+            <div><b class="rad">{{ ln.rad_gold }}</b> vs <b class="dire">{{ ln.dire_gold }}</b></div>
+            <div style="font-size:9.5px;color:#9ca3af;">LH {{ ln.rad_lh }} - {{ ln.dire_lh }}</div>
+          </div>
+          <div class="lane-heroes dire">
+            {% for h in ln.dire_heroes %}<img src="{{ h }}" />{% endfor %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- BOTTOM: BENCHMARKS + VISION -->
+  <div class="bottom-grid">
+    <div class="panel">
+      <div class="panel-title">
+        <span>Hero Performance Benchmarks (OpenDota Percentiles)</span>
+        <span style="font-size:10px;color:#9ca3af;font-weight:600;">Compared vs. same hero average</span>
+      </div>
+      <div class="bench-table">
+        <div class="bench-head">
+          <span>Player</span><span>GPM %</span><span>Hero Dmg %</span><span>LH/m %</span><span>KPM %</span><span style="text-align:center;">AVG</span>
+        </div>
+        {% for b in benchmarks %}
+        <div class="bench-row {{ b.side }}">
+          <div class="b-player">
+            <img src="{{ b.hero_img }}" />
+            <span class="b-name">{{ b.name }}</span>
+          </div>
+          {% for metric in b.metrics %}
+          <div class="bar-cell">
+            <div class="bar-val"><span>{{ metric.raw }}</span><span class="{{ metric.cls }}">{{ metric.pct }}%</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:{{ metric.pct }}%;background:{{ metric.color }};"></div></div>
+          </div>
+          {% endfor %}
+          <div class="avg-badge">{{ b.avg_pct }}%</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>Support, Vision &amp; Ward Map</span>
+        <span style="font-size:10px;color:#9ca3af;font-weight:600;">Obs / Sen / Stacks / Heal</span>
+      </div>
+      <div class="vision-layout">
+        <div class="ward-top">
+          <div class="ward-map">
+            <svg viewBox="0 0 200 200">
+              <rect width="200" height="200" fill="#131c16" />
+              <polygon points="0,0 200,0 200,200" fill="#1c1515" opacity="0.75" />
+              <path d="M 10,10 Q 95,100 190,190" stroke="#1e3a4c" stroke-width="14" fill="none" opacity="0.7" />
+              <polyline points="20,175 20,22 175,22" stroke="#2c332c" stroke-width="5" fill="none" />
+              <line x1="25" y1="175" x2="175" y2="25" stroke="#2c332c" stroke-width="5" />
+              <polyline points="25,180 180,180 180,25" stroke="#2c332c" stroke-width="5" fill="none" />
+              {% for w in ward_dots %}
+              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="4" fill="{{ w.color }}" stroke="#000" stroke-width="1" opacity="0.9" />
+              {% endfor %}
+            </svg>
+          </div>
+          <div class="vision-summary">
+            <div class="v-stat">
+              <div class="v-stat-lbl">Obs Placed</div>
+              <div class="v-stat-vals"><span class="rad">{{ team_vision.rad_obs }}</span> / <span class="dire">{{ team_vision.dire_obs }}</span></div>
+            </div>
+            <div class="v-stat">
+              <div class="v-stat-lbl">Sentries</div>
+              <div class="v-stat-vals"><span class="rad">{{ team_vision.rad_sen }}</span> / <span class="dire">{{ team_vision.dire_sen }}</span></div>
+            </div>
+            <div class="v-stat">
+              <div class="v-stat-lbl">Dewards</div>
+              <div class="v-stat-vals"><span class="rad">{{ team_vision.rad_dewards }}</span> / <span class="dire">{{ team_vision.dire_dewards }}</span></div>
+            </div>
+            <div class="v-stat">
+              <div class="v-stat-lbl">Camps Stacked</div>
+              <div class="v-stat-vals"><span class="rad">{{ team_vision.rad_stacks }}</span> / <span class="dire">{{ team_vision.dire_stacks }}</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sup-head">
+          <span style="text-align:left;">Top Support / Impact</span><span>Obs/Sen</span><span>Dewards</span><span>Heal</span><span>Stuns</span>
+        </div>
+        <div class="sup-list">
+          {% for sp in support_rows %}
+          <div class="sup-row {{ sp.side }}">
+            <div class="b-player">
+              <img src="{{ sp.hero_img }}" style="width:28px;height:18px;" />
+              <span class="b-name" style="font-size:10px;">{{ sp.name }}</span>
+            </div>
+            <span style="color:#fde047;font-weight:700;">{{ sp.obs }}/{{ sp.sen }}</span>
+            <span style="color:#38bdf8;font-weight:700;">{{ sp.dewards }}</span>
+            <span style="color:#4ade80;font-weight:700;">{{ sp.healing }}</span>
+            <span style="color:#e5e7eb;font-weight:700;">{{ sp.stuns }}s</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

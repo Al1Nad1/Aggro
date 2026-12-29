@@ -53,13 +53,17 @@ class TestBilingualMenu(unittest.TestCase):
         self.assertEqual(match_button_action("🏆 Latest Pro Match"), "pro_latest")
         self.assertEqual(match_button_action("🏆 آخرین بازی پرو"), "pro_latest")
         self.assertEqual(match_button_action("🌐 فارسی / English"), "lang_switch")
+        # Variation selector stripped by some mobile Telegram clients must still match!
+        self.assertEqual(match_button_action("▶ Start Pro Alerts"), "pro_start")
+        self.assertEqual(match_button_action("👤 پروفایل من"), "profile")
+        self.assertEqual(match_button_action("📊 Patch Meta"), "meta")
         self.assertEqual(match_button_action("random text"), "")
 
     def test_keyboard_rows(self):
         kb_en = build_main_keyboard("en")
         kb_fa = build_main_keyboard("fa")
-        self.assertEqual(len(kb_en.keyboard), 5)
-        self.assertEqual(len(kb_fa.keyboard), 5)
+        self.assertEqual(len(kb_en.keyboard), 6)
+        self.assertEqual(len(kb_fa.keyboard), 6)
         self.assertEqual(len(kb_fa.keyboard[0]), 2)
 
 

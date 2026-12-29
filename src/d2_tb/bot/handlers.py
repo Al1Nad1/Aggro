@@ -1,7 +1,9 @@
-from typing import Dict
-from telegram import Update
+import html
+import io
+from typing import Dict, List
+from telegram import Update, InputMediaPhoto, Bot
 from telegram.ext import ContextTypes
-from d2_tb.config import Config
+from d2_tb.config import Config, logger
 from d2_tb.clients.opendota import OpenDotaClient
 from d2_tb.rendering.scorecard import ScorecardRenderer
 from d2_tb.storage.state import StateManager
@@ -13,7 +15,7 @@ from d2_tb.bot.i18n import (
 )
 
 
-def build_pro_caption(details: dict, lang: str = "en") -> str:
+def build_pro_caption(details: dict, lang: str = "en", slide_count: int = 1) -> str:
     league = (details.get("league") or {}).get("name") or ("تورنمنت Tier 1" if lang == "fa" else "Tier 1 Tournament")
     rad = (details.get("radiant_team") or {}).get("name") or details.get("radiant_name") or "Radiant"
     dire = (details.get("dire_team") or {}).get("name") or details.get("dire_name") or "Dire"
@@ -23,31 +25,37 @@ def build_pro_caption(details: dict, lang: str = "en") -> str:
     duration = int(details.get("duration", 0) or 0)
     dur_str = f"{duration // 60}:{duration % 60:02d}"
     mid = details.get("match_id", "")
+    slide_hint = f"\n🖼 {slide_count} اسلاید — برای دیدن آمار بیشتر ورق بزنید 👉" if (lang == "fa" and slide_count > 1) else (
+        f"\n🖼 {slide_count} slides — swipe for Gold/XP graph, Benchmarks & Item Timings 👉" if slide_count > 1 else ""
+    )
 
     if lang == "fa":
         return (
             f"🏆 {league}\n"
             f"⚔️ {rad} ({r_score}) مقابل ({d_score}) {dire}\n"
             f"✅ برنده: {winner} | ⏱ {dur_str}\n"
-            f"🆔 شناسه بازی: {mid}"
+            f"🆔 شناسه بازی: {mid}{slide_hint}"
         )
     return (
         f"🏆 {league}\n"
         f"⚔️ {rad} ({r_score}) vs ({d_score}) {dire}\n"
         f"✅ Winner: {winner} | ⏱ {dur_str}\n"
-        f"🆔 Match {mid}"
+        f"🆔 Match {mid}{slide_hint}"
     )
 
 
-def build_personal_caption(details: dict, player_id: int, lang: str = "en") -> str:
+def build_personal_caption(details: dict, player_id: int, lang: str = "en", slide_count: int = 1) -> str:
     players = details.get("players", [])
     p = next((x for x in players if x.get("account_id") == int(player_id)), None)
     duration = int(details.get("duration", 0) or 0)
     dur_str = f"{duration // 60}:{duration % 60:02d}"
     mid = details.get("match_id", "")
+    slide_hint = f"\n🖼 {slide_count} اسلاید — برای دیدن آنالیز کامل ورق بزنید 👉" if (lang == "fa" and slide_count > 1) else (
+        f"\n🖼 {slide_count} slides — swipe for full analytics 👉" if slide_count > 1 else ""
+    )
 
     if not p:
-        return f"🎮 {'بازی شخصی' if lang == 'fa' else 'Personal Match'}\n⏱ {dur_str} | 🆔 {mid}"
+        return f"🎮 {'بازی شخصی' if lang == 'fa' else 'Personal Match'}\n⏱ {dur_str} | 🆔 {mid}{slide_hint}"
 
     is_rad = p.get("player_slot", 0) < 128
     won = (is_rad and details.get("radiant_win")) or (not is_rad and not details.get("radiant_win"))
@@ -59,19 +67,35 @@ def build_personal_caption(details: dict, player_id: int, lang: str = "en") -> s
         return (
             f"{outcome}\n"
             f"⚔️ آمار KDA: {k}/{d}/{a} | 💰 GPM {gpm} / XPM {xpm}\n"
-            f"⏱ {dur_str} | 🆔 شناسه بازی: {mid}"
+            f"⏱ {dur_str} | 🆔 شناسه بازی: {mid}{slide_hint}"
         )
 
     outcome = "🏆 VICTORY" if won else "💀 DEFEAT"
     return (
         f"{outcome}\n"
         f"⚔️ KDA: {k}/{d}/{a} | 💰 GPM {gpm} / XPM {xpm}\n"
-        f"⏱ {dur_str} | 🆔 Match {mid}"
+        f"⏱ {dur_str} | 🆔 Match {mid}{slide_hint}"
     )
 
 
+async def send_carousel(bot: Bot, chat_id: int, slides: List[io.BytesIO], caption: str) -> None:
+    """Sends 1 image via send_photo or 2..10 images as a native swipeable Telegram Media Group."""
+    if not slides:
+        return
+    if len(slides) == 1:
+        slides[0].seek(0)
+        await bot.send_photo(chat_id=chat_id, photo=slides[0], caption=caption)
+        return
+
+    media = []
+    for idx, buf in enumerate(slides[:10]):
+        buf.seek(0)
+        media.append(InputMediaPhoto(media=buf, caption=caption if idx == 0 else None))
+    await bot.send_media_group(chat_id=chat_id, media=media)
+
+
 class BotHandlers:
-    """Telegram command, button-menu, and inline-callback handlers."""
+    """Telegram command, bilingual button-menu, and inline-callback handlers."""
 
     def __init__(self, state: StateManager, opendota: OpenDotaClient, renderer: ScorecardRenderer):
         self.state = state
@@ -87,7 +111,7 @@ class BotHandlers:
         lang = self._lang(chat_id)
         await update.message.reply_text(
             t(lang, "welcome"),
-            parse_mode="Markdown",
+            parse_mode="HTML",
             reply_markup=build_main_keyboard(lang),
         )
 
@@ -97,7 +121,7 @@ class BotHandlers:
         self.state.set_chat_lang(chat_id, new_lang)
         await update.message.reply_text(
             t(new_lang, "lang_changed"),
-            parse_mode="Markdown",
+            parse_mode="HTML",
             reply_markup=build_main_keyboard(new_lang),
         )
 
@@ -105,18 +129,22 @@ class BotHandlers:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
         self.state.add_pro_chat(chat_id)
-        await update.message.reply_text(t(lang, "pro_started"), reply_markup=build_main_keyboard(lang))
+        await update.message.reply_text(
+            t(lang, "pro_started"), parse_mode="HTML", reply_markup=build_main_keyboard(lang)
+        )
 
     async def pro_stop(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
         self.state.remove_pro_chat(chat_id)
-        await update.message.reply_text(t(lang, "pro_stopped"), reply_markup=build_main_keyboard(lang))
+        await update.message.reply_text(
+            t(lang, "pro_stopped"), parse_mode="HTML", reply_markup=build_main_keyboard(lang)
+        )
 
     async def pro_latest(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
-        await update.message.reply_text(t(lang, "pro_fetching"))
+        await update.message.reply_text(t(lang, "pro_fetching"), parse_mode="HTML")
 
         filters = self.state.get_filters()
         summary = await self.opendota.get_latest_tier1_match(
@@ -132,13 +160,8 @@ class BotHandlers:
             await update.message.reply_text(t(lang, "pro_fail", match_id=summary["match_id"]))
             return
 
-        photo = await self.renderer.render_match(details)
-        await context.bot.send_photo(
-            chat_id=chat_id,
-            photo=photo,
-            caption=build_pro_caption(details, lang),
-            reply_markup=build_main_keyboard(lang),
-        )
+        slides = await self.renderer.render_match_carousel(details)
+        await send_carousel(context.bot, chat_id, slides, build_pro_caption(details, lang, len(slides)))
 
     async def list_tournaments(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
@@ -147,40 +170,40 @@ class BotHandlers:
         if not t1:
             await update.message.reply_text(t(lang, "tournaments_fail"))
             return
-        lines = [t(lang, "tournaments_header")] + [f"• {item['name']}" for item in t1[:20]]
-        await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+        lines = [t(lang, "tournaments_header")] + [f"• {html.escape(item['name'])}" for item in t1[:20]]
+        await update.message.reply_text("\n".join(lines), parse_mode="HTML")
 
     async def filter_team(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
-        query = " ".join(context.args).strip()
+        query = " ".join(context.args).strip() if context.args else ""
         if not query:
             self._pending_input[chat_id] = "team"
-            await update.message.reply_text(t(lang, "ask_team"), parse_mode="Markdown")
+            await update.message.reply_text(t(lang, "ask_team"), parse_mode="HTML")
             return
         self.state.add_team_filter(query)
-        await update.message.reply_text(t(lang, "added_team", query=query), parse_mode="Markdown")
+        await update.message.reply_text(t(lang, "added_team", query=html.escape(query)), parse_mode="HTML")
 
     async def filter_tournament(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
-        query = " ".join(context.args).strip()
+        query = " ".join(context.args).strip() if context.args else ""
         if not query:
             self._pending_input[chat_id] = "tournament"
-            await update.message.reply_text(t(lang, "ask_tournament"), parse_mode="Markdown")
+            await update.message.reply_text(t(lang, "ask_tournament"), parse_mode="HTML")
             return
         self.state.add_tournament_filter(query)
-        await update.message.reply_text(t(lang, "added_tournament", query=query), parse_mode="Markdown")
+        await update.message.reply_text(t(lang, "added_tournament", query=html.escape(query)), parse_mode="HTML")
 
     async def show_filters(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
         f = self.state.get_filters()
-        teams = ", ".join(f["teams"]) if f["teams"] else t(lang, "all_teams")
-        tournaments = ", ".join(f["tournaments"]) if f["tournaments"] else t(lang, "all_tournaments")
+        teams = html.escape(", ".join(f["teams"])) if f["teams"] else t(lang, "all_teams")
+        tournaments = html.escape(", ".join(f["tournaments"])) if f["tournaments"] else t(lang, "all_tournaments")
         await update.message.reply_text(
             t(lang, "filters_status", tournaments=tournaments, teams=teams),
-            parse_mode="Markdown",
+            parse_mode="HTML",
             reply_markup=build_filters_inline_keyboard(lang),
         )
 
@@ -188,7 +211,7 @@ class BotHandlers:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
         self.state.clear_filters()
-        await update.message.reply_text(t(lang, "cleared_filters"))
+        await update.message.reply_text(t(lang, "cleared_filters"), parse_mode="HTML")
 
     async def personal_test(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
@@ -203,19 +226,18 @@ class BotHandlers:
             await update.message.reply_text(t(lang, "personal_conn_err"))
             return
 
-        details = await self.opendota.get_match_details(latest["match_id"])
+        mid = int(latest["match_id"])
+        details = await self.opendota.get_match_details(mid)
         if not details:
             await update.message.reply_text(t(lang, "personal_fail"))
             return
 
+        if not details.get("radiant_gold_adv"):
+            await self.opendota.request_parse(mid)
+
         pid = int(Config.PLAYER_ID)
-        photo = await self.renderer.render_match(details, highlight_player_id=pid)
-        await context.bot.send_photo(
-            chat_id=chat_id,
-            photo=photo,
-            caption=build_personal_caption(details, pid, lang),
-            reply_markup=build_main_keyboard(lang),
-        )
+        slides = await self.renderer.render_match_carousel(details, highlight_player_id=pid)
+        await send_carousel(context.bot, chat_id, slides, build_personal_caption(details, pid, lang, len(slides)))
 
     async def start_monitoring(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
@@ -226,7 +248,7 @@ class BotHandlers:
         self.state.add_personal_chat(chat_id)
         await update.message.reply_text(
             t(lang, "personal_started", player_id=Config.PLAYER_ID, interval=Config.POLL_INTERVAL),
-            parse_mode="Markdown",
+            parse_mode="HTML",
             reply_markup=build_main_keyboard(lang),
         )
 
@@ -234,7 +256,72 @@ class BotHandlers:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
         self.state.remove_personal_chat(chat_id)
-        await update.message.reply_text(t(lang, "personal_stopped"), reply_markup=build_main_keyboard(lang))
+        await update.message.reply_text(
+            t(lang, "personal_stopped"), parse_mode="HTML", reply_markup=build_main_keyboard(lang)
+        )
+
+    async def analyze_match(self, update: Update, context: ContextTypes.DEFAULT_TYPE, match_id_str: str = "") -> None:
+        chat_id = update.effective_message.chat_id
+        lang = self._lang(chat_id)
+        raw = match_id_str or (" ".join(context.args).strip() if context.args else "")
+        if not raw:
+            self._pending_input[chat_id] = "analyze"
+            await update.message.reply_text(t(lang, "ask_match_id"), parse_mode="HTML")
+            return
+        if not raw.isdigit():
+            await update.message.reply_text(t(lang, "invalid_id"), parse_mode="HTML")
+            return
+
+        mid = int(raw)
+        await update.message.reply_text(t(lang, "analyze_fetching", match_id=mid), parse_mode="HTML")
+        details = await self.opendota.get_match_details(mid)
+        if not details:
+            await update.message.reply_text(t(lang, "pro_fail", match_id=mid))
+            return
+
+        if not details.get("radiant_gold_adv"):
+            await self.opendota.request_parse(mid)
+
+        pid = int(Config.PLAYER_ID) if (Config.PLAYER_ID and Config.PLAYER_ID.isdigit()) else None
+        slides = await self.renderer.render_match_carousel(details, highlight_player_id=pid)
+        await send_carousel(context.bot, chat_id, slides, build_pro_caption(details, lang, len(slides)))
+
+    async def player_profile(self, update: Update, context: ContextTypes.DEFAULT_TYPE, player_id_str: str = "") -> None:
+        chat_id = update.effective_message.chat_id
+        lang = self._lang(chat_id)
+        raw = player_id_str or (" ".join(context.args).strip() if context.args else "") or Config.PLAYER_ID
+        if not raw or not raw.isdigit():
+            self._pending_input[chat_id] = "player"
+            await update.message.reply_text(t(lang, "ask_player_id"), parse_mode="HTML")
+            return
+
+        await update.message.reply_text(t(lang, "profile_fetching", player_id=raw), parse_mode="HTML")
+        bundle = await self.opendota.get_player_bundle(raw)
+        if not bundle:
+            await update.message.reply_text(t(lang, "profile_fail", player_id=raw), parse_mode="HTML")
+            return
+
+        slides = await self.renderer.render_player_carousel(bundle)
+        name = ((bundle.get("profile") or {}).get("profile") or {}).get("personaname") or f"Player {raw}"
+        cap = (
+            f"👤 {name} (ID: {raw})\n🖼 ۲ اسلاید: فرم ۲۰ بازی اخیر + هیروهای برتر و دوستان 👉"
+            if lang == "fa"
+            else f"👤 {name} (ID: {raw})\n🖼 2 slides: 20-Game Form + Top Heroes & Party Peers 👉"
+        )
+        await send_carousel(context.bot, chat_id, slides, cap)
+
+    async def patch_meta(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        chat_id = update.effective_message.chat_id
+        lang = self._lang(chat_id)
+        await update.message.reply_text(t(lang, "meta_fetching"), parse_mode="HTML")
+        hero_stats = await self.opendota.get_hero_stats()
+        if not hero_stats:
+            await update.message.reply_text(t(lang, "meta_fail"))
+            return
+
+        img = await self.renderer.render_meta_card(hero_stats)
+        cap = "📊 متای فعلی پچ (ایمورتال و مسابقات پرو)" if lang == "fa" else "📊 Current Patch Meta (Immortal WR, Pro Picks & Bans)"
+        await send_carousel(context.bot, chat_id, [img], cap)
 
     async def handle_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         query = update.callback_query
@@ -244,13 +331,13 @@ class BotHandlers:
 
         if query.data == "filter_add_team":
             self._pending_input[chat_id] = "team"
-            await query.message.reply_text(t(lang, "ask_team"), parse_mode="Markdown")
+            await query.message.reply_text(t(lang, "ask_team"), parse_mode="HTML")
         elif query.data == "filter_add_tournament":
             self._pending_input[chat_id] = "tournament"
-            await query.message.reply_text(t(lang, "ask_tournament"), parse_mode="Markdown")
+            await query.message.reply_text(t(lang, "ask_tournament"), parse_mode="HTML")
         elif query.data == "filter_clear":
             self.state.clear_filters()
-            await query.message.reply_text(t(lang, "cleared_filters"))
+            await query.message.reply_text(t(lang, "cleared_filters"), parse_mode="HTML")
 
     async def handle_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not update.message or not update.message.text:
@@ -262,17 +349,20 @@ class BotHandlers:
         action = match_button_action(text)
         if action:
             self._pending_input.pop(chat_id, None)
+            logger.info(f"Button tapped by {chat_id}: {action}")
             dispatch = {
                 "pro_latest": self.pro_latest,
                 "personal_latest": self.personal_test,
+                "profile": self.player_profile,
+                "analyze": self.analyze_match,
+                "meta": self.patch_meta,
+                "tournaments": self.list_tournaments,
                 "pro_start": self.pro_start,
                 "personal_start": self.start_monitoring,
                 "pro_stop": self.pro_stop,
                 "personal_stop": self.stop_monitoring,
-                "tournaments": self.list_tournaments,
                 "filters": self.show_filters,
                 "lang_switch": self.toggle_language,
-                "help": self.start,
             }
             handler = dispatch.get(action)
             if handler:
@@ -282,11 +372,19 @@ class BotHandlers:
         pending = self._pending_input.pop(chat_id, None)
         if pending == "team":
             self.state.add_team_filter(text)
-            await update.message.reply_text(t(lang, "added_team", query=text), parse_mode="Markdown")
+            await update.message.reply_text(t(lang, "added_team", query=html.escape(text)), parse_mode="HTML")
             return
         if pending == "tournament":
             self.state.add_tournament_filter(text)
-            await update.message.reply_text(t(lang, "added_tournament", query=text), parse_mode="Markdown")
+            await update.message.reply_text(t(lang, "added_tournament", query=html.escape(text)), parse_mode="HTML")
+            return
+        if pending == "analyze":
+            await self.analyze_match(update, context, match_id_str=text)
+            return
+        if pending == "player":
+            await self.player_profile(update, context, player_id_str=text)
             return
 
-        await update.message.reply_text(t(lang, "unknown_input"), parse_mode="Markdown", reply_markup=build_main_keyboard(lang))
+        await update.message.reply_text(
+            t(lang, "unknown_input"), parse_mode="HTML", reply_markup=build_main_keyboard(lang)
+        )

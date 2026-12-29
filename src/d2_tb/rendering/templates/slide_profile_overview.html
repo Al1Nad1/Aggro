@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1280px;
+    height: 740px;
+    background: #090b0f;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #e5e7eb;
+    overflow: hidden;
+  }
+  .frame {
+    width: 1280px;
+    height: 740px;
+    background: radial-gradient(circle at 50% 25%, #1c2029 0%, #0c0e13 75%);
+    border: 4px solid #8c6b2e;
+    box-shadow: inset 0 0 0 2px #3b2d12, inset 0 0 30px rgba(0,0,0,0.85);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .profile-header {
+    height: 82px;
+    background: linear-gradient(180deg, rgba(35,31,24,0.92) 0%, rgba(16,18,22,0.96) 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+  }
+  .p-left { display: flex; align-items: center; gap: 14px; }
+  .avatar { width: 58px; height: 58px; border-radius: 8px; border: 2px solid #d4af37; object-fit: cover; background: #111827; }
+  .p-title { font-size: 26px; font-weight: 900; color: #f9fafb; }
+  .p-id { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+  .streak-badge {
+    font-size: 16px;
+    font-weight: 900;
+    padding: 8px 16px;
+    border-radius: 6px;
+    letter-spacing: 1px;
+  }
+  .streak-badge.win { background: rgba(74,222,128,0.16); color: #4ade80; border: 1.5px solid #4ade80; }
+  .streak-badge.lose { background: rgba(248,113,113,0.16); color: #f87171; border: 1.5px solid #f87171; }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+  }
+  .kpi {
+    background: linear-gradient(180deg, #161b24 0%, #0e1117 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 5px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .kpi-lbl { font-size: 10.5px; font-weight: 800; color: #d4af37; text-transform: uppercase; letter-spacing: 1px; }
+  .kpi-val { font-size: 24px; font-weight: 900; color: #f9fafb; margin-top: 4px; }
+  .kpi-sub { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+
+  .form-panel {
+    background: linear-gradient(180deg, #141820 0%, #0d1015 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 5px;
+    padding: 10px 14px;
+  }
+  .panel-title {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+    color: #d4af37;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .wl-strip { display: grid; grid-template-columns: repeat(20, 1fr); gap: 5px; }
+  .wl-pill {
+    height: 28px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 900;
+  }
+  .wl-pill.w { background: rgba(34,197,94,0.22); color: #4ade80; border: 1px solid rgba(74,222,128,0.5); }
+  .wl-pill.l { background: rgba(239,68,68,0.22); color: #f87171; border: 1px solid rgba(248,113,113,0.5); }
+
+  .recent-panel {
+    flex: 1;
+    background: linear-gradient(180deg, #141820 0%, #0d1015 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 5px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+  }
+  .m-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 12px;
+    flex: 1;
+  }
+  .m-row {
+    display: grid;
+    grid-template-columns: 56px 1fr 82px 92px 58px;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-left: 4px solid #4ade80;
+    border-radius: 4px;
+    padding: 5px 8px;
+  }
+  .m-row.lose { border-left-color: #f87171; }
+  .m-row img { width: 52px; height: 32px; border-radius: 3px; object-fit: cover; }
+  .m-hero { font-size: 12.5px; font-weight: 800; color: #f3f4f6; }
+  .m-sub { font-size: 10px; color: #9ca3af; }
+  .m-kda { font-size: 13px; font-weight: 800; text-align: center; }
+  .m-gpm { font-size: 11px; color: #fbbf24; font-weight: 700; text-align: center; }
+  .m-res { font-size: 11px; font-weight: 900; text-align: center; padding: 3px 6px; border-radius: 3px; }
+  .m-res.w { background: rgba(74,222,128,0.16); color: #4ade80; }
+  .m-res.l { background: rgba(248,113,113,0.16); color: #f87171; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="profile-header">
+    <div class="p-left">
+      {% if avatar %}<img class="avatar" src="{{ avatar }}" onerror="this.style.display='none'" />{% endif %}
+      <div>
+        <div class="p-title">{{ persona_name }}</div>
+        <div class="p-id">Steam32 ID: {{ player_id }} &bull; Recent 20-Game Form &bull; Slide 1/2</div>
+      </div>
+    </div>
+    <div class="streak-badge {{ 'win' if streak_win else 'lose' }}">{{ streak_text }}</div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi">
+      <div class="kpi-lbl">Last 20 Win Rate</div>
+      <div class="kpi-val" style="color:{{ '#4ade80' if win_rate >= 50 else '#f87171' }};">{{ win_rate }}%</div>
+      <div class="kpi-sub">{{ wins }}W - {{ losses }}L</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Average K / D / A</div>
+      <div class="kpi-val">{{ avg_k }} / {{ avg_d }} / {{ avg_a }}</div>
+      <div class="kpi-sub">KDA Ratio {{ kda_ratio }}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Avg GPM / XPM</div>
+      <div class="kpi-val" style="color:#fbbf24;">{{ avg_gpm }} / {{ avg_xpm }}</div>
+      <div class="kpi-sub">Last 20 games</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Radiant Win Rate</div>
+      <div class="kpi-val" style="color:#4ade80;">{{ rad_wr }}%</div>
+      <div class="kpi-sub">{{ rad_record }}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Dire Win Rate</div>
+      <div class="kpi-val" style="color:#f87171;">{{ dire_wr }}%</div>
+      <div class="kpi-sub">{{ dire_record }}</div>
+    </div>
+  </div>
+
+  <div class="form-panel">
+    <div class="panel-title">
+      <span>20-Match Form Strip (Newest → Oldest)</span>
+      <span style="font-size:10px;color:#9ca3af;">{{ wins }} Wins / {{ losses }} Losses</span>
+    </div>
+    <div class="wl-strip">
+      {% for item in form_strip %}
+      <div class="wl-pill {{ 'w' if item else 'l' }}">{{ 'W' if item else 'L' }}</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="recent-panel">
+    <div class="panel-title"><span>Last 10 Matches</span><span style="font-size:10px;color:#9ca3af;">Hero &bull; K/D/A &bull; GPM/XPM &bull; Result</span></div>
+    <div class="m-grid">
+      {% for m in recent_rows %}
+      <div class="m-row {{ '' if m.won else 'lose' }}">
+        <img src="{{ m.hero_img }}" />
+        <div>
+          <div class="m-hero">{{ m.hero_name }}</div>
+          <div class="m-sub">{{ m.duration }} &bull; ID {{ m.match_id }}</div>
+        </div>
+        <div class="m-kda">{{ m.kda }}</div>
+        <div class="m-gpm">{{ m.gpm }} / {{ m.xpm }}</div>
+        <div class="m-res {{ 'w' if m.won else 'l' }}">{{ 'WIN' if m.won else 'LOSS' }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+</body>
+</html>

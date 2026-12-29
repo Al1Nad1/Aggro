@@ -1,3 +1,4 @@
+import asyncio
 import re
 import time
 from typing import Optional, Dict, Any, List
@@ -23,6 +24,8 @@ class OpenDotaClient:
         }
         self._leagues_cache: Dict[int, Dict[str, Any]] = {}
         self._leagues_cache_time: float = 0.0
+        self._hero_stats_cache: List[Dict[str, Any]] = []
+        self._hero_stats_cache_time: float = 0.0
         self._session: Optional[aiohttp.ClientSession] = None
 
     async def _get_session(self) -> aiohttp.ClientSession:
@@ -55,6 +58,48 @@ class OpenDotaClient:
 
     async def get_match_details(self, match_id: int) -> Optional[Dict[str, Any]]:
         return await self._get_json(f"/matches/{match_id}", timeout_sec=45)
+
+    async def request_parse(self, match_id: int) -> bool:
+        """Asks OpenDota to parse a match replay for detailed analytics (free)."""
+        url = f"{self.BASE_URL}/request/{match_id}"
+        try:
+            session = await self._get_session()
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with session.post(url, timeout=timeout) as resp:
+                return resp.status == 200
+        except Exception as e:
+            logger.warning(f"OpenDota parse request failed for {match_id}: {e}")
+            return False
+
+    async def get_player_bundle(self, player_id: str) -> Optional[Dict[str, Any]]:
+        """Fetches profile, recent 20 matches, win/loss, top heroes, and party peers in parallel."""
+        profile, recent, wl, heroes, peers = await asyncio.gather(
+            self._get_json(f"/players/{player_id}", timeout_sec=30),
+            self._get_json(f"/players/{player_id}/recentMatches", timeout_sec=30),
+            self._get_json(f"/players/{player_id}/wl?limit=20", timeout_sec=30),
+            self._get_json(f"/players/{player_id}/heroes", timeout_sec=30),
+            self._get_json(f"/players/{player_id}/peers", timeout_sec=30),
+        )
+        if not profile and not recent:
+            return None
+        return {
+            "player_id": str(player_id),
+            "profile": profile or {},
+            "recent_matches": recent if isinstance(recent, list) else [],
+            "wl": wl if isinstance(wl, dict) else {},
+            "heroes": heroes if isinstance(heroes, list) else [],
+            "peers": peers if isinstance(peers, list) else [],
+        }
+
+    async def get_hero_stats(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        now = time.time()
+        if not force_refresh and self._hero_stats_cache and (now - self._hero_stats_cache_time) < self.LEAGUE_CACHE_TTL:
+            return self._hero_stats_cache
+        data = await self._get_json("/heroStats", timeout_sec=30)
+        if isinstance(data, list):
+            self._hero_stats_cache = data
+            self._hero_stats_cache_time = now
+        return self._hero_stats_cache
 
     async def get_recent_pro_matches(self) -> List[Dict[str, Any]]:
         data = await self._get_json("/proMatches", timeout_sec=30)

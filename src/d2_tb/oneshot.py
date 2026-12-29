@@ -6,7 +6,7 @@ from d2_tb.config import Config, logger
 from d2_tb.clients.opendota import OpenDotaClient
 from d2_tb.rendering.scorecard import ScorecardRenderer
 from d2_tb.storage.state import StateManager
-from d2_tb.bot.handlers import build_pro_caption, build_personal_caption
+from d2_tb.bot.handlers import build_pro_caption, build_personal_caption, send_carousel
 
 # Alert on pro matches finished within the last 40 minutes (covers 30-min cron + buffer)
 RECENT_WINDOW_SECONDS = 2400
@@ -18,7 +18,6 @@ async def run_oneshot() -> None:
         raise ValueError("Missing TELEGRAM_CHAT_ID environment variable for oneshot mode.")
     chat_id = int(chat_id_raw)
 
-    # Optional comma-separated filters from environment/secrets
     env_tournaments = [x.strip() for x in os.getenv("TOURNAMENT_FILTERS", "").split(",") if x.strip()]
     env_teams = [x.strip() for x in os.getenv("TEAM_FILTERS", "").split(",") if x.strip()]
 
@@ -31,6 +30,7 @@ async def run_oneshot() -> None:
         filters = state.get_filters()
         tournament_filters = env_tournaments or filters["tournaments"]
         team_filters = env_teams or filters["teams"]
+        lang = state.get_chat_lang(chat_id)
 
         # 1. Check Tier 1 Pro Matches
         now = int(time.time())
@@ -50,12 +50,12 @@ async def run_oneshot() -> None:
 
         for m in reversed(candidates):
             mid = m["match_id"]
-            logger.info(f"[Oneshot] Rendering Tier 1 match {mid}...")
+            logger.info(f"[Oneshot] Rendering Tier 1 match carousel {mid}...")
             details = await opendota.get_match_details(mid)
             if not details:
                 continue
-            photo = await renderer.render_match(details)
-            await bot.send_photo(chat_id=chat_id, photo=photo, caption=build_pro_caption(details))
+            slides = await renderer.render_match_carousel(details)
+            await send_carousel(bot, chat_id, slides, build_pro_caption(details, lang, len(slides)))
             state.mark_pro_match_processed(mid)
 
         # 2. Check Personal Match
@@ -68,16 +68,14 @@ async def run_oneshot() -> None:
                     state.set_personal_last_match_id(mid)
                     logger.info(f"[Oneshot] Initialized personal last_match_id={mid}")
                 elif mid != int(last_id):
-                    logger.info(f"[Oneshot] Rendering personal match {mid}...")
+                    logger.info(f"[Oneshot] Rendering personal match carousel {mid}...")
                     details = await opendota.get_match_details(mid)
                     if details:
+                        if not details.get("radiant_gold_adv"):
+                            await opendota.request_parse(mid)
                         pid = int(Config.PLAYER_ID)
-                        photo = await renderer.render_match(details, highlight_player_id=pid)
-                        await bot.send_photo(
-                            chat_id=chat_id,
-                            photo=photo,
-                            caption=build_personal_caption(details, pid),
-                        )
+                        slides = await renderer.render_match_carousel(details, highlight_player_id=pid)
+                        await send_carousel(bot, chat_id, slides, build_personal_caption(details, pid, lang, len(slides)))
                         state.set_personal_last_match_id(mid)
 
         logger.info("[Oneshot] Check complete.")

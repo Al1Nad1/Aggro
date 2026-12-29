@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1280px;
+    height: 740px;
+    background: #090b0f;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #e5e7eb;
+    overflow: hidden;
+  }
+  .frame {
+    width: 1280px;
+    height: 740px;
+    background: radial-gradient(circle at 50% 25%, #1c2029 0%, #0c0e13 75%);
+    border: 4px solid #8c6b2e;
+    box-shadow: inset 0 0 0 2px #3b2d12, inset 0 0 30px rgba(0,0,0,0.85);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .header {
+    height: 58px;
+    background: linear-gradient(180deg, rgba(35,31,24,0.92) 0%, rgba(16,18,22,0.96) 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+  }
+  .h-side { display: flex; align-items: center; gap: 10px; }
+  .h-team { font-size: 19px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+  .h-team.rad { color: #4ade80; }
+  .h-team.dire { color: #f87171; }
+  .h-score { font-size: 26px; font-weight: 900; }
+  .h-score.rad { color: #34d399; }
+  .h-score.dire { color: #f87171; }
+  .h-center { text-align: center; }
+  .h-title { font-size: 13px; font-weight: 800; color: #fbbf24; letter-spacing: 1.4px; text-transform: uppercase; }
+  .h-sub { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+
+  .panel {
+    background: linear-gradient(180deg, #141820 0%, #0d1015 100%);
+    border: 1.5px solid #7c5e27;
+    border-radius: 4px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(212,175,55,0.28);
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+  .panel-title {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    color: #d4af37;
+    text-transform: uppercase;
+  }
+  .legend { display: flex; gap: 14px; font-size: 11px; font-weight: 700; }
+  .leg-item { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  .chart-panel { height: 356px; }
+  .chart-wrap { flex: 1; position: relative; min-height: 0; }
+  .chart-wrap svg { width: 100%; height: 100%; display: block; }
+  .peak-bar {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 11px;
+    color: #cbd5e1;
+  }
+  .peak-pill {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 4px;
+    padding: 3px 10px;
+    font-weight: 700;
+  }
+  .peak-pill.rad { border-color: rgba(74,222,128,0.45); color: #86efac; }
+  .peak-pill.dire { border-color: rgba(248,113,113,0.45); color: #fca5a5; }
+
+  .bottom-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .obj-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+    overflow: hidden;
+  }
+  .obj-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-left: 3px solid #d4af37;
+    border-radius: 4px;
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+  .obj-row.rad { border-left-color: #4ade80; }
+  .obj-row.dire { border-left-color: #f87171; }
+  .obj-time {
+    font-weight: 800;
+    color: #fbbf24;
+    min-width: 42px;
+    font-variant-numeric: tabular-nums;
+  }
+  .obj-icon { font-size: 14px; }
+  .obj-text { color: #e5e7eb; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .hl-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    flex: 1;
+  }
+  .hl-card {
+    background: rgba(255,255,255,0.035);
+    border: 1px solid rgba(212,175,55,0.25);
+    border-radius: 4px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .hl-hero {
+    width: 64px;
+    height: 40px;
+    border-radius: 3px;
+    object-fit: cover;
+    border: 1px solid #4b5563;
+    flex-shrink: 0;
+  }
+  .hl-info { min-width: 0; }
+  .hl-label { font-size: 10px; font-weight: 800; color: #fbbf24; text-transform: uppercase; letter-spacing: 0.7px; }
+  .hl-val { font-size: 16px; font-weight: 900; color: #f9fafb; line-height: 1.15; }
+  .hl-player { font-size: 11px; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .empty-note {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    font-size: 14px;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="header">
+    <div class="h-side">
+      <span class="h-score rad">{{ radiant_score }}</span>
+      <span class="h-team rad">{{ radiant_name }}</span>
+    </div>
+    <div class="h-center">
+      <div class="h-title">Momentum, Gold/XP Graph &amp; Highlights</div>
+      <div class="h-sub">{{ league_name }} &bull; {{ duration_str }} &bull; Match {{ match_id }} &bull; Slide {{ slide_num }}/{{ total_slides }}</div>
+    </div>
+    <div class="h-side">
+      <span class="h-team dire">{{ dire_name }}</span>
+      <span class="h-score dire">{{ dire_score }}</span>
+    </div>
+  </div>
+
+  <!-- GOLD & XP ADVANTAGE CHART -->
+  <div class="panel chart-panel">
+    <div class="panel-head">
+      <div class="panel-title">Net Worth &amp; XP Advantage Over Time</div>
+      <div class="legend">
+        <span class="leg-item"><span class="dot" style="background:#fbbf24;"></span>Gold Advantage</span>
+        <span class="leg-item"><span class="dot" style="background:#38bdf8;"></span>XP Advantage</span>
+        <span class="leg-item" style="color:#4ade80;">▲ {{ radiant_name }}</span>
+        <span class="leg-item" style="color:#f87171;">▼ {{ dire_name }}</span>
+      </div>
+    </div>
+
+    {% if has_graph %}
+    <div class="chart-wrap">
+      <svg viewBox="0 0 1200 250" preserveAspectRatio="none">
+        <!-- Radiant / Dire subtle tint zones -->
+        <rect x="55" y="10" width="1130" height="110" fill="rgba(74, 222, 128, 0.05)" />
+        <rect x="55" y="120" width="1130" height="110" fill="rgba(248, 113, 113, 0.05)" />
+
+        <!-- Horizontal grid lines -->
+        {% for gl in y_grid %}
+        <line x1="55" y1="{{ gl.y }}" x2="1185" y2="{{ gl.y }}" stroke="{{ 'rgba(255,255,255,0.35)' if gl.is_zero else 'rgba(255,255,255,0.08)' }}" stroke-width="{{ 1.5 if gl.is_zero else 1 }}" />
+        <text x="48" y="{{ gl.y + 4 }}" fill="#9ca3af" font-size="11" text-anchor="end" font-weight="700">{{ gl.label }}</text>
+        {% endfor %}
+
+        <!-- Vertical time ticks -->
+        {% for xt in x_ticks %}
+        <line x1="{{ xt.x }}" y1="10" x2="{{ xt.x }}" y2="230" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
+        <text x="{{ xt.x }}" y="246" fill="#9ca3af" font-size="11" text-anchor="middle" font-weight="600">{{ xt.label }}</text>
+        {% endfor %}
+
+        <!-- Gold area fill -->
+        <polygon points="{{ gold_area_points }}" fill="rgba(251, 191, 36, 0.14)" />
+
+        <!-- XP line -->
+        {% if xp_line_points %}
+        <polyline points="{{ xp_line_points }}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6,4" opacity="0.85" />
+        {% endif %}
+
+        <!-- Gold line -->
+        <polyline points="{{ gold_line_points }}" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div class="peak-bar">
+      <div class="peak-pill rad">Peak {{ radiant_name }} Lead: +{{ peak_rad_gold }} ({{ peak_rad_min }}m)</div>
+      <div class="peak-pill">Final Gold Swing: {{ final_gold_str }}</div>
+      <div class="peak-pill dire">Peak {{ dire_name }} Lead: +{{ peak_dire_gold }} ({{ peak_dire_min }}m)</div>
+    </div>
+    {% else %}
+    <div class="empty-note">Replay gold/XP timeline not parsed yet by OpenDota (parse requested automatically).</div>
+    {% endif %}
+  </div>
+
+  <!-- BOTTOM: OBJECTIVES + HIGHLIGHTS -->
+  <div class="bottom-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Key Objectives &amp; Milestones</div>
+        <span style="font-size:10px;color:#9ca3af;">First Blood &bull; Roshan &bull; Towers &bull; Barracks</span>
+      </div>
+      {% if objectives %}
+      <div class="obj-list">
+        {% for ob in objectives %}
+        <div class="obj-row {{ ob.side }}">
+          <span class="obj-time">{{ ob.time }}</span>
+          <span class="obj-icon">{{ ob.icon }}</span>
+          <span class="obj-text">{{ ob.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-note">Detailed objective log available after OpenDota replay parse.</div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Match Highlights &amp; MVPs</div>
+        <span style="font-size:10px;color:#9ca3af;">Multi-Kills &amp; Top Stats</span>
+      </div>
+      <div class="hl-grid">
+        {% for hl in highlights %}
+        <div class="hl-card">
+          <img class="hl-hero" src="{{ hl.hero_img }}" />
+          <div class="hl-info">
+            <div class="hl-label">{{ hl.label }}</div>
+            <div class="hl-val">{{ hl.value }}</div>
+            <div class="hl-player">{{ hl.player }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

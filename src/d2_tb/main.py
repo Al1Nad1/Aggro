@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters
+from telegram import Update
+from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
 from d2_tb.config import Config, logger
 from d2_tb.clients.opendota import OpenDotaClient
 from d2_tb.rendering.scorecard import ScorecardRenderer
@@ -12,6 +13,15 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("telegram").setLevel(logging.WARNING)
 
 
+async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    logger.error("Unhandled Telegram bot error:", exc_info=context.error)
+    if isinstance(update, Update) and update.effective_message:
+        try:
+            await update.effective_message.reply_text("⚠️ Something went wrong while processing that request. Please try again.")
+        except Exception:
+            pass
+
+
 async def run_bot() -> None:
     state = StateManager()
     opendota = OpenDotaClient()
@@ -21,6 +31,7 @@ async def run_bot() -> None:
     jobs = BackgroundJobs(state, opendota, renderer)
 
     application = Application.builder().token(Config.TELEGRAM_TOKEN).build()
+    application.add_error_handler(_error_handler)
 
     application.add_handler(CommandHandler("start", handlers.start))
     application.add_handler(CommandHandler("help", handlers.start))
@@ -35,10 +46,14 @@ async def run_bot() -> None:
     application.add_handler(CommandHandler("filters", handlers.show_filters))
     application.add_handler(CommandHandler("clear_filters", handlers.clear_filters))
 
-    # Branch 2: Personal Match Tracker
+    # Branch 2: Personal Tracker, Universal Lookup & Patch Meta
     application.add_handler(CommandHandler("test", handlers.personal_test))
     application.add_handler(CommandHandler("monitor", handlers.start_monitoring))
     application.add_handler(CommandHandler("stop_monitor", handlers.stop_monitoring))
+    application.add_handler(CommandHandler("analyze", handlers.analyze_match))
+    application.add_handler(CommandHandler("profile", handlers.player_profile))
+    application.add_handler(CommandHandler("player", handlers.player_profile))
+    application.add_handler(CommandHandler("meta", handlers.patch_meta))
 
     # Bilingual ReplyKeyboard & Inline Filter callbacks
     application.add_handler(CallbackQueryHandler(handlers.handle_callback))
@@ -51,7 +66,7 @@ async def run_bot() -> None:
     await renderer.warmup()
     await application.initialize()
     await application.start()
-    await application.updater.start_polling()
+    await application.updater.start_polling(drop_pending_updates=True)
 
     logger.info("D2-TB Bot started successfully.")
     stop_event = asyncio.Event()

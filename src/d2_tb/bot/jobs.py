@@ -4,7 +4,7 @@ from d2_tb.config import Config, logger
 from d2_tb.clients.opendota import OpenDotaClient
 from d2_tb.rendering.scorecard import ScorecardRenderer
 from d2_tb.storage.state import StateManager
-from d2_tb.bot.handlers import build_pro_caption, build_personal_caption
+from d2_tb.bot.handlers import build_pro_caption, build_personal_caption, send_carousel
 
 
 class BackgroundJobs:
@@ -46,11 +46,10 @@ class BackgroundJobs:
             if not details:
                 continue
             try:
-                photo = await self.renderer.render_match(details)
+                slides = await self.renderer.render_match_carousel(details)
                 for cid in chat_ids:
-                    photo.seek(0)
                     lang = self.state.get_chat_lang(cid)
-                    await context.bot.send_photo(chat_id=cid, photo=photo, caption=build_pro_caption(details, lang))
+                    await send_carousel(context.bot, cid, slides, build_pro_caption(details, lang, len(slides)))
                 self.state.mark_pro_match_processed(mid)
             except Exception as e:
                 logger.error(f"Error rendering/sending pro match {mid}: {e}")
@@ -77,10 +76,11 @@ class BackgroundJobs:
             logger.info(f"New personal match: {match_id}")
             details = await self.opendota.get_match_details(match_id)
             if details:
+                if not details.get("radiant_gold_adv"):
+                    await self.opendota.request_parse(match_id)
                 pid = int(Config.PLAYER_ID)
-                photo = await self.renderer.render_match(details, highlight_player_id=pid)
+                slides = await self.renderer.render_match_carousel(details, highlight_player_id=pid)
                 for cid in chat_ids:
-                    photo.seek(0)
                     lang = self.state.get_chat_lang(cid)
-                    await context.bot.send_photo(chat_id=cid, photo=photo, caption=build_personal_caption(details, pid, lang))
+                    await send_carousel(context.bot, cid, slides, build_personal_caption(details, pid, lang, len(slides)))
                 self.state.set_personal_last_match_id(match_id)

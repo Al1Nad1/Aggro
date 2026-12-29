@@ -86,11 +86,48 @@ class AssetManager:
         if item_id not in self.item_map and not self._refreshed:
             self._load_mappings(force_refresh=True)
         item_name = self.item_map.get(item_id, "recipe")
-        file_path = self.assets_dir / "items" / f"{item_name}.png"
+        return self.get_item_path_by_key(item_name)
+
+    def get_item_path_by_key(self, item_key: str) -> str:
+        if not item_key:
+            return ""
+        clean_key = item_key.replace("item_", "").strip()
+        if not clean_key:
+            return ""
+        file_path = self.assets_dir / "items" / f"{clean_key}.png"
         if not file_path.exists():
-            url = f"{self.BASE_URL}/apps/dota2/images/items/{item_name}_lg.png"
+            url = f"{self.BASE_URL}/apps/dota2/images/items/{clean_key}_lg.png"
             self._download_and_save(url, str(file_path))
         return str(file_path)
+
+    def get_hero_display_name(self, hero_id: int) -> str:
+        if hero_id and hero_id not in self.hero_map and not self._refreshed:
+            self._load_mappings(force_refresh=True)
+        raw = self.hero_map.get(hero_id, f"Hero {hero_id}")
+        overrides = {
+            "antimage": "Anti-Mage",
+            "nevermore": "Shadow Fiend",
+            "windrunner": "Windranger",
+            "zuus": "Zeus",
+            "furion": "Nature's Prophet",
+            "life_stealer": "Lifestealer",
+            "doom_bringer": "Doom",
+            "obsidian_destroyer": "Outworld Destroyer",
+            "skeleton_king": "Wraith King",
+            "rattletrap": "Clockwerk",
+            "wisp": "Io",
+            "shredder": "Timbersaw",
+            "magnataur": "Magnus",
+            "abyssal_underlord": "Underlord",
+            "vengefulspirit": "Vengeful Spirit",
+            "queenofpain": "Queen of Pain",
+            "treant": "Treant Protector",
+            "centaur": "Centaur Warrunner",
+            "necrolyte": "Necrophos",
+        }
+        if raw in overrides:
+            return overrides[raw]
+        return raw.replace("_", " ").title()
 
     def _download_and_save(self, url: str, path: str) -> Image.Image:
         try:
