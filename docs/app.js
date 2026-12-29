@@ -419,6 +419,60 @@ function buildGoldSvg(goldAdv, xpAdv) {
   </svg>`;
 }
 
+const IGNORED_TIMELINE_ITEMS = new Set([
+  "tango","tango_single","flask","clarity","enchanted_mango","branches","faerie_fire",
+  "ward_observer","ward_sentry","ward_dispenser","dust","smoke_of_deceit","tpscroll",
+  "quelling_blade","circlet","gauntlets","slippers","mantle","ring_of_protection",
+  "blight_stone","orb_of_venom","magic_stick","wind_lace","boots","infused_raindrop",
+  "fluffy_hat","gloves","blades_of_attack","chainmail","cloak","sobi_mask","ring_of_regen",
+  "ogre_axe","blade_of_alacrity","staff_of_wizardry","broadsword","claymore","mithril_hammer",
+  "javelin","quarterstaff","helm_of_iron_will","morbid_mask","voodoo_mask","void_stone",
+  "ring_of_health","energy_booster","vitality_booster","point_booster","platemail",
+  "talisman_of_evasion","hyperstone","ultimate_orb","demon_edge","mystic_staff","reaver",
+  "eagle","relic","crown","diadem","cornucopia","tiara_of_selemene","blood_grenade",
+  "famango","great_famango","greater_famango","cheese","aegis","refresher_shard",
+  "belt_of_strength","boots_of_elves","robe","shadow_amulet","ghost","ring_of_tarrasque",
+  "blitz_knuckles","orb_of_frost","ring_of_basilius","headdress","buckler","magic_wand",
+  "bracer","wraith_band","null_talisman","soul_ring","bottle","orb_of_corrosion",
+]);
+
+const RAD_TOWERS = [[20,82],[20,114],[20,144],[78,122],[58,142],[41,159],[138,180],[96,180],[56,180],[24,166],[33,175]];
+const DIRE_TOWERS = [[62,20],[104,20],[144,20],[122,78],[142,58],[159,41],[180,118],[180,86],[180,56],[166,24],[175,33]];
+const RAD_RAX = [[15,152],[25,152],[33,162],[39,168],[48,175],[48,185]];
+const DIRE_RAX = [[152,15],[152,25],[162,33],[168,39],[175,48],[185,48]];
+
+function buildMinimapSvg(m, wardDots = null) {
+  let shapes = "";
+  if (wardDots) {
+    shapes = wardDots.map((w) => `<circle cx="${w.x}" cy="${w.y}" r="4.2" fill="${w.color}" stroke="#000" stroke-width="1" opacity="0.9"/>`).join("");
+  } else {
+    const tr = m.tower_status_radiant || 0, td = m.tower_status_dire || 0;
+    const rr = m.barracks_status_radiant || 0, rd = m.barracks_status_dire || 0;
+    shapes += `<rect x="14" y="172" width="14" height="14" rx="2" fill="${m.radiant_win ? "#4ade80" : "#374151"}" stroke="#111" stroke-width="1.5"/>`;
+    shapes += `<rect x="172" y="14" width="14" height="14" rx="2" fill="${!m.radiant_win ? "#f87171" : "#374151"}" stroke="#111" stroke-width="1.5"/>`;
+    RAD_TOWERS.forEach(([x,y], i) => { shapes += `<circle cx="${x}" cy="${y}" r="4.5" fill="${(tr>>i)&1 ? "#4ade80" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
+    DIRE_TOWERS.forEach(([x,y], i) => { shapes += `<circle cx="${x}" cy="${y}" r="4.5" fill="${(td>>i)&1 ? "#f87171" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
+    RAD_RAX.forEach(([x,y], i) => { shapes += `<rect x="${x-3}" y="${y-3}" width="6" height="6" fill="${(rr>>i)&1 ? "#22c55e" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
+    DIRE_RAX.forEach(([x,y], i) => { shapes += `<rect x="${x-3}" y="${y-3}" width="6" height="6" fill="${(rd>>i)&1 ? "#ef4444" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
+  }
+  return `<svg viewBox="0 0 200 200">
+    <rect width="200" height="200" fill="#131c16"/>
+    <polygon points="0,0 200,0 200,200" fill="#1c1515" opacity="0.75"/>
+    <path d="M 10,10 Q 95,100 190,190" stroke="#1e3a4c" stroke-width="14" fill="none" opacity="0.7"/>
+    <polyline points="20,175 20,22 175,22" stroke="#2c332c" stroke-width="5" fill="none"/>
+    <line x1="25" y1="175" x2="175" y2="25" stroke="#2c332c" stroke-width="5"/>
+    <polyline points="25,180 180,180 180,25" stroke="#2c332c" stroke-width="5" fill="none"/>
+    <polygon points="0,145 55,200 0,200" fill="#152c1e"/>
+    <polygon points="145,0 200,0 200,55" fill="#2d1717"/>
+    ${shapes}
+  </svg>`;
+}
+
+function itemImgByKey(key) {
+  const clean = (key || "").replace(/^item_/, "").trim();
+  return clean && STATE.constants ? `${STATE.constants.cdn_item_base}/${clean}.png` : "";
+}
+
 async function analyzeMatch(matchId) {
   const el = document.getElementById("analyzeContent");
   if (!matchId || !/^\d+$/.test(matchId)) {
@@ -441,6 +495,7 @@ async function analyzeMatch(matchId) {
     const radPlayers = m.players.filter((p) => p.player_slot < 128);
     const direPlayers = m.players.filter((p) => p.player_slot >= 128);
 
+    // ---- PAGE 1: MAIN SCORECARD ----
     const renderTeam = (players, isDire) => `
       <div class="players-grid">
         ${players.map((p) => {
@@ -464,6 +519,14 @@ async function analyzeMatch(matchId) {
         }).join("")}
       </div>`;
 
+    const radByTower = radPlayers.slice().sort((a,b) => (b.tower_damage||0) - (a.tower_damage||0));
+    const direByTower = direPlayers.slice().sort((a,b) => (b.tower_damage||0) - (a.tower_damage||0));
+    const radByDmg = radPlayers.slice().sort((a,b) => (b.hero_damage||0) - (a.hero_damage||0));
+    const direByDmg = direPlayers.slice().sort((a,b) => (b.hero_damage||0) - (a.hero_damage||0));
+    const radGold = radPlayers.reduce((s,p) => s + (p.total_gold || p.net_worth || 0), 0);
+    const direGold = direPlayers.reduce((s,p) => s + (p.total_gold || p.net_worth || 0), 0);
+    const radGoldPct = ((radGold / Math.max(radGold + direGold, 1)) * 100).toFixed(1);
+
     const pb = (m.picks_bans || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
     const radPicks = pb.filter((x) => x.is_pick && x.team === 0);
     const direPicks = pb.filter((x) => x.is_pick && x.team === 1);
@@ -485,6 +548,250 @@ async function analyzeMatch(matchId) {
         </div>`
       : "";
 
+    const page1Html = `
+      <div class="panel">
+        <div class="panel-title">
+          <span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)}</span>
+          <span>${m.radiant_score} Kills</span>
+        </div>
+        ${renderTeam(radPlayers, false)}
+        <div class="panel-title" style="margin-top:14px">
+          <span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)}</span>
+          <span>${m.dire_score} Kills</span>
+        </div>
+        ${renderTeam(direPlayers, true)}
+      </div>
+
+      <div class="p1-bottom">
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-title"><span>Tower Damage &amp; Map State</span></div>
+          <div class="tower-grid">
+            <div class="dmg-col">${radByTower.map((p) => `<div class="dmg-mini"><img src="${esc(heroInfo(p.hero_id).img)}"/><span>${p.tower_damage||0}</span></div>`).join("")}</div>
+            <div class="minimap-wrap">${buildMinimapSvg(m)}</div>
+            <div class="dmg-col">${direByTower.map((p) => `<div class="dmg-mini"><img src="${esc(heroInfo(p.hero_id).img)}"/><span>${p.tower_damage||0}</span></div>`).join("")}</div>
+          </div>
+        </div>
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-title"><span>Total Gold • Hero Damage • K/D/A</span></div>
+          <div class="gold-compare">
+            <span style="color:var(--green)">${Math.round(radGold/1000)}K</span>
+            <div class="gold-track"><div class="gold-fill" style="width:${radGoldPct}%"></div></div>
+            <span style="color:var(--red)">${Math.round(direGold/1000)}K</span>
+          </div>
+          ${[0,1,2,3,4].map((i) => {
+            const rp = radByDmg[i], dp = direByDmg[i];
+            if (!rp || !dp) return "";
+            return `<div class="kda-row-web">
+              <div class="dmg-mini"><img src="${esc(heroInfo(rp.hero_id).img)}"/><span>${rp.hero_damage||0}</span></div>
+              <div class="kda-nums">
+                <span style="color:#86efac">${rp.kills}</span><span style="color:#fca5a5">${rp.deaths}</span><span class="kda-div">${rp.assists}</span>
+                <span style="color:#86efac">${dp.kills}</span><span style="color:#fca5a5">${dp.deaths}</span><span>${dp.assists}</span>
+              </div>
+              <div class="dmg-mini"><img src="${esc(heroInfo(dp.hero_id).img)}"/><span>${dp.hero_damage||0}</span></div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+      ${draftHtml}`;
+
+    // ---- PAGE 2: MOMENTUM, OBJECTIVES & HIGHLIGHTS ----
+    const gAdv = m.radiant_gold_adv || [];
+    const maxRadG = gAdv.length ? Math.max(...gAdv) : 0;
+    const minDireG = gAdv.length ? Math.min(...gAdv) : 0;
+    const peakRadStr = maxRadG > 0 ? `+${fmtK(maxRadG)} (${gAdv.indexOf(maxRadG)}m)` : "0";
+    const peakDireStr = minDireG < 0 ? `+${fmtK(Math.abs(minDireG))} (${gAdv.indexOf(minDireG)}m)` : "0";
+    const lastG = gAdv.length ? gAdv[gAdv.length - 1] : 0;
+    const finalSwing = lastG > 0 ? `${radName} +${fmtK(lastG)}` : lastG < 0 ? `${direName} +${fmtK(Math.abs(lastG))}` : "Even";
+
+    const objs = [];
+    for (const ob of (m.objectives || [])) {
+      const tp = ob.type || "", ts = fmtTime(ob.time || 0);
+      if (tp === "CHAT_MESSAGE_FIRSTBLOOD") objs.push({ ts, icon: "🩸", text: "First Blood", side: (ob.player_slot||0) < 128 ? "rad" : "dire" });
+      else if (tp === "CHAT_MESSAGE_ROSHAN_KILL") {
+        const s = ob.team === 2 ? "rad" : "dire";
+        objs.push({ ts, icon: "🐉", text: `Roshan slain (${s==="rad"?radName:direName})`, side: s });
+      } else if (tp === "CHAT_MESSAGE_AEGIS") objs.push({ ts, icon: "🛡️", text: "Aegis Picked Up", side: (ob.player_slot||0) < 128 ? "rad" : "dire" });
+      else if (tp === "building_kill" && /rax|tower3|fort/.test(ob.key || "")) {
+        const destRad = (ob.key || "").includes("goodguys");
+        const nice = (ob.key || "").replace("npc_dota_goodguys_", "Rad ").replace("npc_dota_badguys_", "Dire ").replace(/_/g, " ");
+        objs.push({ ts, icon: "🏰", text: nice, side: destRad ? "dire" : "rad" });
+      }
+    }
+
+    const highlights = [];
+    for (const p of m.players) {
+      if (p.multi_kills?.["5"]) highlights.push({ lbl: "🔥 RAMPAGE!", val: `${p.multi_kills["5"]}x Rampage`, p });
+      else if (p.multi_kills?.["4"]) highlights.push({ lbl: "⚡ ULTRA KILL", val: `${p.multi_kills["4"]}x Ultra Kill`, p });
+    }
+    const topDmg = m.players.reduce((a,b) => (b.hero_damage||0) > (a.hero_damage||0) ? b : a, m.players[0]);
+    const topGpm = m.players.reduce((a,b) => (b.gold_per_min||0) > (a.gold_per_min||0) ? b : a, m.players[0]);
+    const topTow = m.players.reduce((a,b) => (b.tower_damage||0) > (a.tower_damage||0) ? b : a, m.players[0]);
+    const topKda = m.players.reduce((a,b) => ((b.kills+b.assists)/Math.max(b.deaths,1)) > ((a.kills+a.assists)/Math.max(a.deaths,1)) ? b : a, m.players[0]);
+    for (const item of [
+      { lbl: "⚔️ Top Hero Damage", val: (topDmg.hero_damage||0).toLocaleString(), p: topDmg },
+      { lbl: "💰 Highest GPM", val: `${topGpm.gold_per_min||0} GPM`, p: topGpm },
+      { lbl: "🏰 Top Tower Damage", val: (topTow.tower_damage||0).toLocaleString(), p: topTow },
+      { lbl: "👑 Best K/D/A", val: `${topKda.kills}/${topKda.deaths}/${topKda.assists}`, p: topKda },
+    ]) { if (highlights.length < 4) highlights.push(item); }
+
+    const parseBtn = !gAdv.length
+      ? `<button class="pill-btn accent" id="reqParseBtn" style="margin-top:8px">🔄 Request OpenDota Replay Parse</button>`
+      : "";
+
+    const page2Html = `
+      <div class="panel">
+        <div class="panel-title"><span>Net Worth (Gold) &amp; XP (Blue) Advantage Over Time</span><span>▲ ${esc(radName)} / ▼ ${esc(direName)}</span></div>
+        ${buildGoldSvg(m.radiant_gold_adv, m.radiant_xp_adv)}
+        ${gAdv.length ? `<div class="peak-row">
+          <span class="peak-tag rad">Peak ${esc(radName)}: ${peakRadStr}</span>
+          <span class="peak-tag">Final Swing: ${esc(finalSwing)}</span>
+          <span class="peak-tag dire">Peak ${esc(direName)}: ${peakDireStr}</span>
+        </div>` : `<div style="text-align:center">${parseBtn}</div>`}
+      </div>
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-title"><span>Key Objectives &amp; Milestones</span></div>
+          ${objs.length ? `<div class="obj-grid">${objs.slice(0, 12).map((o) => `<div class="obj-item ${o.side}"><span class="obj-t">${o.ts}</span><span>${o.icon}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.text)}</span></div>`).join("")}</div>`
+            : `<div class="muted" style="padding:18px;text-align:center">Objectives available after OpenDota replay parse.</div>`}
+        </div>
+        <div class="panel">
+          <div class="panel-title"><span>Match Highlights &amp; MVPs</span></div>
+          <div class="hl-grid">
+            ${highlights.map((hl) => `<div class="hl-box">
+              <img src="${esc(heroInfo(hl.p.hero_id).img)}"/>
+              <div style="min-width:0"><div class="hl-lbl">${hl.lbl}</div><div class="hl-val">${esc(hl.val)}</div><div class="muted">${esc(hl.p.name || hl.p.personaname || "Anonymous")}</div></div>
+            </div>`).join("")}
+          </div>
+        </div>
+      </div>`;
+
+    // ---- PAGE 3: LANING, BENCHMARKS & VISION ----
+    const laneSpecs = [["TOP LANE", 3, 1], ["MID LANE", 2, 2], ["BOT LANE", 1, 3]];
+    const lanesHtml = laneSpecs.map(([lname, rr, dr]) => {
+      const rg = radPlayers.filter((p) => p.lane_role === rr);
+      const dg = direPlayers.filter((p) => p.lane_role === dr);
+      const rGold = rg.reduce((s,p) => s + (p.gold_t?.[10] || 0), 0);
+      const dGold = dg.reduce((s,p) => s + (p.gold_t?.[10] || 0), 0);
+      const rLh = rg.reduce((s,p) => s + (p.lh_t?.[10] || 0), 0);
+      const dLh = dg.reduce((s,p) => s + (p.lh_t?.[10] || 0), 0);
+      let cls = "even", wText = "UNPARSED";
+      if (rGold || dGold) {
+        const diff = rGold - dGold;
+        if (diff > 500) { cls = "rad"; wText = `${radName.slice(0,12)} +${diff.toLocaleString()}`; }
+        else if (diff < -500) { cls = "dire"; wText = `${direName.slice(0,12)} +${Math.abs(diff).toLocaleString()}`; }
+        else { cls = "even"; wText = "EVEN"; }
+      }
+      return `<div class="lane-box">
+        <div class="lane-top"><span>${lname}</span><span class="lane-pill ${cls}">${esc(wText)}</span></div>
+        <div class="lane-mid">
+          <div class="lane-h">${rg.slice(0,3).map((p)=>`<img src="${esc(heroInfo(p.hero_id).img)}"/>`).join("")}</div>
+          <div style="text-align:center;font-size:11px;font-weight:800">
+            <div><span style="color:var(--green)">${rGold?fmtK(rGold):"—"}</span> vs <span style="color:var(--red)">${dGold?fmtK(dGold):"—"}</span></div>
+            <div class="muted" style="font-size:10px">LH ${rLh} - ${dLh}</div>
+          </div>
+          <div class="lane-h">${dg.slice(0,3).map((p)=>`<img src="${esc(heroInfo(p.hero_id).img)}"/>`).join("")}</div>
+        </div>
+      </div>`;
+    }).join("");
+
+    const wardDots = [];
+    for (const p of m.players) {
+      const col = p.player_slot < 128 ? "#4ade80" : "#f87171";
+      for (const w of (p.obs_log || []).slice(0, 15)) {
+        if (w.x != null && w.y != null) {
+          wardDots.push({
+            x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
+            y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+            color: col,
+          });
+        }
+      }
+    }
+    const sumF = (arr, fn) => arr.reduce((s,p) => s + (fn(p) || 0), 0);
+    const supRows = m.players.slice().sort((a,b) =>
+      ((b.obs_placed||0)*4 + (b.sen_placed||0)*2 + (b.hero_healing||0)/500 + (b.stuns||0)/10) -
+      ((a.obs_placed||0)*4 + (a.sen_placed||0)*2 + (a.hero_healing||0)/500 + (a.stuns||0)/10)
+    ).slice(0, 6);
+
+    const page3Html = `
+      <div class="panel">
+        <div class="panel-title"><span>10-Minute Laning Phase Breakdown</span><span>Gold @ 10m &amp; LH @ 10m</span></div>
+        <div class="lanes-3">${lanesHtml}</div>
+      </div>
+      <div class="two-col">
+        <div class="panel">
+          <div class="panel-title"><span>Hero Performance Benchmarks (Percentiles)</span><span>GPM • DMG • LH/m • KPM</span></div>
+          ${m.players.map((p) => {
+            const bm = p.benchmarks || {};
+            const vals = [
+              ["GPM", Math.round(bm.gold_per_min?.raw||0), Math.round((bm.gold_per_min?.pct||0)*100)],
+              ["DMG", Math.round(bm.hero_damage_per_min?.raw||0), Math.round((bm.hero_damage_per_min?.pct||0)*100)],
+              ["LH/m", (bm.last_hits_per_min?.raw||0).toFixed(1), Math.round((bm.last_hits_per_min?.pct||0)*100)],
+              ["KPM", (bm.kills_per_min?.raw||0).toFixed(2), Math.round((bm.kills_per_min?.pct||0)*100)],
+            ];
+            const avg = Math.round(vals.reduce((s,v)=>s+v[2],0)/4);
+            const barCol = (pct) => pct >= 85 ? "#fbbf24" : pct >= 60 ? "#4ade80" : "#64748b";
+            return `<div class="bench-row-web ${p.player_slot>=128?"dire":""}">
+              <div class="list-left"><img src="${esc(heroInfo(p.hero_id).img)}" style="width:36px;height:22px"/><span style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||p.personaname||"Anon")}</span></div>
+              ${vals.map(([k,raw,pct]) => `<div><div style="display:flex;justify-content:space-between;font-size:10px"><span>${raw}</span><span style="color:${barCol(pct)};font-weight:800">${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${barCol(pct)}"></div></div></div>`).join("")}
+              <div class="bench-avg">${avg}%</div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="panel">
+          <div class="panel-title"><span>Support, Vision &amp; Ward Map</span><span>Obs / Sen / Dewards / Stacks</span></div>
+          <div class="vision-top-grid">
+            <div class="minimap-wrap" style="max-width:190px">${buildMinimapSvg(m, wardDots)}</div>
+            <div class="vision-stats-4">
+              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">OBS PLACED</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.obs_placed)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.obs_placed)}</span></div></div>
+              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">SENTRIES</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.sen_placed)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.sen_placed)}</span></div></div>
+              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">DEWARDS</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>(p.observer_kills||0)+(p.sentry_kills||0))}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>(p.observer_kills||0)+(p.sentry_kills||0))}</span></div></div>
+              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">STACKS</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.camps_stacked)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.camps_stacked)}</span></div></div>
+            </div>
+          </div>
+          ${supRows.map((p) => `<div class="list-row" style="border-left:3px solid ${p.player_slot<128?"var(--green)":"var(--red)"};font-size:11.5px">
+            <div class="list-left"><img src="${esc(heroInfo(p.hero_id).img)}" style="width:34px;height:20px"/><span style="font-weight:800">${esc(p.name||p.personaname||"Anon")}</span></div>
+            <div style="display:flex;gap:12px;font-weight:800">
+              <span style="color:#fde047">${p.obs_placed||0}/${p.sen_placed||0}</span>
+              <span style="color:var(--cyan)">${(p.observer_kills||0)+(p.sentry_kills||0)} dw</span>
+              <span style="color:var(--green)">${fmtK(p.hero_healing||0)} heal</span>
+              <span>${Math.round(p.stuns||0)}s</span>
+            </div>
+          </div>`).join("")}
+        </div>
+      </div>`;
+
+    // ---- PAGE 4: MAJOR ITEM TIMINGS ----
+    const renderTimings = (group, isDire) => group.map((p) => {
+      const seen = new Set(), items = [];
+      for (const entry of (p.purchase_log || [])) {
+        const k = (entry.key || "").trim();
+        if (!k || k.startsWith("recipe_") || IGNORED_TIMELINE_ITEMS.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        const src = itemImgByKey(k);
+        if (src) items.push({ src, min: Math.max(0, Math.floor((entry.time || 0) / 60)) });
+        if (items.length >= 12) break;
+      }
+      return `<div class="timing-row ${isDire ? "dire" : ""}">
+        <div class="list-left">
+          <img src="${esc(heroInfo(p.hero_id).img)}"/>
+          <div style="min-width:0"><div style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||p.personaname||"Anon")}</div><div class="muted">NW ${fmtK(p.net_worth||p.total_gold||0)} • GPM ${p.gold_per_min}</div></div>
+        </div>
+        <div class="timing-strip">
+          ${items.length ? items.map((it, idx) => `<div class="t-node"><img src="${esc(it.src)}"/><span>${it.min}m</span></div>${idx < items.length - 1 ? '<span class="t-arrow">›</span>' : ""}`).join("")
+            : `<span class="muted">Purchase log available after OpenDota replay parse</span>`}
+        </div>
+      </div>`;
+    }).join("");
+
+    const page4Html = `
+      <div class="panel">
+        <div class="panel-title"><span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)} — Major Item Timings</span></div>
+        ${renderTimings(radPlayers, false)}
+        <div class="panel-title" style="margin-top:14px"><span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)} — Major Item Timings</span></div>
+        ${renderTimings(direPlayers, true)}
+      </div>`;
+
     el.innerHTML = `
       <div class="match-banner">
         <div class="mb-side">
@@ -504,43 +811,37 @@ async function analyzeMatch(matchId) {
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-title">
-          <span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)}</span>
-          <span>${m.radiant_score} Kills</span>
-        </div>
-        ${renderTeam(radPlayers, false)}
-        <div class="panel-title" style="margin-top:14px">
-          <span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)}</span>
-          <span>${m.dire_score} Kills</span>
-        </div>
-        ${renderTeam(direPlayers, true)}
+      <div class="match-subtabs">
+        <button class="subtab-btn active" data-mp="1">1. 📋 Scorecard</button>
+        <button class="subtab-btn" data-mp="2">2. 📈 Momentum &amp; Objectives</button>
+        <button class="subtab-btn" data-mp="3">3. 🎯 Laning, Benchmarks &amp; Vision</button>
+        <button class="subtab-btn" data-mp="4">4. ⏱️ Item Timings</button>
+        <button class="subtab-btn" data-mp="all">📚 All 4 Pages</button>
       </div>
 
-      ${draftHtml}
+      <div class="match-page active" data-mp-panel="1">${page1Html}</div>
+      <div class="match-page" data-mp-panel="2">${page2Html}</div>
+      <div class="match-page" data-mp-panel="3">${page3Html}</div>
+      <div class="match-page" data-mp-panel="4">${page4Html}</div>`;
 
-      <div class="panel">
-        <div class="panel-title"><span>Gold (Yellow) &amp; XP (Blue) Advantage</span><span>▲ ${esc(radName)} / ▼ ${esc(direName)}</span></div>
-        ${buildGoldSvg(m.radiant_gold_adv, m.radiant_xp_adv)}
-      </div>
+    el.querySelectorAll(".subtab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.mp;
+        el.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        el.querySelectorAll(".match-page").forEach((p) => {
+          p.classList.toggle("active", target === "all" || p.dataset.mpPanel === target);
+        });
+      });
+    });
 
-      <div class="panel">
-        <div class="panel-title"><span>Hero Performance Benchmarks (OpenDota Percentiles)</span></div>
-        <div class="two-col">
-          ${m.players.map((p) => {
-            const h = heroInfo(p.hero_id);
-            const bm = p.benchmarks || {};
-            const gPct = Math.round((bm.gold_per_min?.pct || 0) * 100);
-            const dPct = Math.round((bm.hero_damage_per_min?.pct || 0) * 100);
-            const lPct = Math.round((bm.last_hits_per_min?.pct || 0) * 100);
-            const avg = Math.round((gPct + dPct + lPct) / 3);
-            return `<div class="list-row" style="border-left:3px solid ${p.player_slot < 128 ? "var(--green)" : "var(--red)"}">
-              <div class="list-left"><img src="${esc(h.img)}" /><div><div style="font-size:12.5px;font-weight:800">${esc(p.name || p.personaname || "Anonymous")}</div><div class="muted">GPM ${gPct}% • Dmg ${dPct}% • LH ${lPct}%</div></div></div>
-              <div style="font-weight:900;color:var(--gold)">${avg}%</div>
-            </div>`;
-          }).join("")}
-        </div>
-      </div>`;
+    const parseTrigger = el.querySelector("#reqParseBtn");
+    if (parseTrigger) {
+      parseTrigger.addEventListener("click", async () => {
+        parseTrigger.textContent = "⏳ Parse requested on OpenDota... refresh in ~1 min";
+        parseTrigger.disabled = true;
+        fetch(`https://api.opendota.com/api/request/${matchId}`, { method: "POST" }).catch(() => {});
+      });
+    }
   } catch (err) {
     el.innerHTML = `<div class="loading">Failed to analyze match: ${esc(err.message)}</div>`;
   }
