@@ -15,139 +15,413 @@
   .frame {
     width: 1280px;
     height: 740px;
-    background: radial-gradient(circle at 50% 25%, #1c2029 0%, #0c0e13 75%);
+    background: radial-gradient(circle at 50% 15%, #1d222d 0%, #0b0d12 75%);
     border: 4px solid #8c6b2e;
-    box-shadow: inset 0 0 0 2px #3b2d12, inset 0 0 30px rgba(0,0,0,0.85);
-    padding: 14px 16px;
+    box-shadow: inset 0 0 0 2px #3b2d12, inset 0 0 32px rgba(0,0,0,0.88);
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
+
+  /* TOP RANK HEADER */
   .header {
-    height: 62px;
-    background: linear-gradient(180deg, rgba(35,31,24,0.92) 0%, rgba(16,18,22,0.96) 100%);
+    height: 68px;
+    background: linear-gradient(90deg, {{ rank.bg_tint }} 0%, rgba(16,19,26,0.96) 52%, rgba(22,20,16,0.95) 100%);
     border: 1.5px solid #7c5e27;
+    border-left: 5px solid {{ rank.accent }};
     border-radius: 5px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 20px;
+    padding: 0 18px;
   }
-  .h-title { font-size: 22px; font-weight: 900; color: #fbbf24; letter-spacing: 1px; text-transform: uppercase; }
-  .h-sub { font-size: 12px; color: #9ca3af; }
+  .h-left { display: flex; align-items: center; gap: 14px; }
+  .rank-emblem {
+    width: 46px;
+    height: 46px;
+    border-radius: 8px;
+    background: rgba(0,0,0,0.45);
+    border: 1.5px solid {{ rank.accent }};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    box-shadow: 0 0 14px {{ rank.bg_tint }};
+  }
+  .h-title {
+    font-size: 23px;
+    font-weight: 900;
+    letter-spacing: 1.2px;
+    color: #f9fafb;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .h-title span { color: {{ rank.accent }}; }
+  .h-sub {
+    font-size: 11.5px;
+    color: #9ca3af;
+    margin-top: 2px;
+    letter-spacing: 0.4px;
+  }
 
-  .cols {
+  .h-right { display: flex; align-items: center; gap: 12px; }
+  .mvp-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(0,0,0,0.48);
+    border: 1.5px solid rgba(251, 191, 36, 0.55);
+    border-radius: 6px;
+    padding: 5px 12px 5px 6px;
+  }
+  .mvp-pill img {
+    width: 56px;
+    height: 36px;
+    border-radius: 4px;
+    object-fit: cover;
+    border: 1px solid #fbbf24;
+  }
+  .mvp-lbl { font-size: 9.5px; font-weight: 800; color: #fbbf24; letter-spacing: 0.8px; text-transform: uppercase; }
+  .mvp-name { font-size: 13.5px; font-weight: 900; color: #f9fafb; line-height: 1.15; }
+  .mvp-stat { font-size: 11px; color: #4ade80; font-weight: 800; }
+
+  .slide-pill {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(212,175,55,0.45);
+    color: #fde047;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 10px;
+    border-radius: 5px;
+    letter-spacing: 0.6px;
+  }
+
+  /* 5-COLUMN POSITION GRID */
+  .pos-grid {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 9px;
     min-height: 0;
   }
-  .panel {
+  .pos-col {
+    background: linear-gradient(180deg, #151a23 0%, #0d1016 100%);
+    border: 1.5px solid rgba(124, 94, 39, 0.72);
+    border-top: 3px solid var(--col-accent);
+    border-radius: 5px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+  .pos-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+  }
+  .pos-tag {
+    font-size: 10px;
+    font-weight: 900;
+    color: #0b0d12;
+    background: var(--col-accent);
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.6px;
+  }
+  .pos-name {
+    font-size: 12px;
+    font-weight: 900;
+    color: #f3f4f6;
+    letter-spacing: 0.7px;
+  }
+  .pos-icon { font-size: 13px; }
+
+  /* #1 SPOTLIGHT HERO CARD */
+  .top1-card {
+    position: relative;
+    height: 112px;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1.5px solid rgba(251, 191, 36, 0.75);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+    background: #0a0c10;
+    flex-shrink: 0;
+  }
+  .top1-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    filter: brightness(0.92);
+  }
+  .top1-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.12) 38%, rgba(8,10,14,0.94) 100%);
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .top1-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .crown-badge {
+    background: linear-gradient(135deg, #f59e0b, #fbbf24);
+    color: #111827;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 6px;
+    border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+  }
+  .wr-badge {
+    background: rgba(16, 185, 129, 0.92);
+    color: #052e16;
+    font-size: 12px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+  }
+  .top1-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 6px; }
+  .top1-name {
+    font-size: 14px;
+    font-weight: 900;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top1-picks {
+    font-size: 10px;
+    font-weight: 700;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+
+  /* #2 - #5 HERO ROWS */
+  .sub-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .hero-row {
+    flex: 1;
+    background: rgba(255,255,255,0.035);
+    border: 1px solid rgba(255,255,255,0.075);
+    border-radius: 4px;
+    padding: 6px 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+  }
+  .hr-main {
+    display: grid;
+    grid-template-columns: 18px 52px 1fr auto;
+    align-items: center;
+    gap: 7px;
+  }
+  .hr-rank {
+    font-size: 11px;
+    font-weight: 900;
+    color: #9ca3af;
+    text-align: center;
+  }
+  .hr-img {
+    width: 52px;
+    height: 31px;
+    border-radius: 3px;
+    object-fit: cover;
+    border: 1px solid #374151;
+    display: block;
+  }
+  .hr-info { min-width: 0; }
+  .hr-name {
+    font-size: 12px;
+    font-weight: 800;
+    color: #f3f4f6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hr-picks {
+    font-size: 9.5px;
+    color: #9ca3af;
+    font-weight: 600;
+  }
+  .hr-wr {
+    font-size: 13px;
+    font-weight: 900;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .wr-high { color: #4ade80; }
+  .wr-good { color: #fbbf24; }
+  .wr-mid  { color: #cbd5e1; }
+
+  .bar-track {
+    height: 4px;
+    background: #1f2530;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+  }
+
+  /* BOTTOM MOST PICKED FOOTER */
+  .footer {
+    height: 54px;
     background: linear-gradient(180deg, #141820 0%, #0d1015 100%);
     border: 1.5px solid #7c5e27;
     border-radius: 5px;
-    padding: 11px 12px;
+    padding: 0 14px;
     display: flex;
-    flex-direction: column;
-  }
-  .panel-title {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
-    color: #d4af37;
-    text-transform: uppercase;
-    border-bottom: 1px solid rgba(212,175,55,0.28);
-    padding-bottom: 6px;
-    margin-bottom: 8px;
-  }
-  .rows { display: flex; flex-direction: column; gap: 6px; flex: 1; justify-content: space-between; }
-  .row {
-    display: grid;
-    grid-template-columns: 22px 54px 1fr 94px;
     align-items: center;
-    gap: 8px;
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 4px;
-    padding: 5px 8px;
+    justify-content: space-between;
+    gap: 14px;
   }
-  .rank { font-size: 12px; font-weight: 900; color: #fbbf24; text-align: center; }
-  .row img { width: 52px; height: 30px; border-radius: 3px; object-fit: cover; border: 1px solid #374151; }
-  .hname { font-size: 13px; font-weight: 800; color: #f3f4f6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hsub { font-size: 10px; color: #9ca3af; }
-  .stat-box { text-align: right; }
-  .stat-main { font-size: 14px; font-weight: 900; }
-  .bar-track { height: 5px; background: #1f242e; border-radius: 3px; overflow: hidden; margin-top: 3px; }
-  .bar-fill { height: 100%; border-radius: 3px; }
+  .f-label {
+    font-size: 11px;
+    font-weight: 900;
+    color: #d4af37;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .f-chips {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .f-chip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    padding: 4px 7px;
+    min-width: 0;
+  }
+  .f-chip img {
+    width: 40px;
+    height: 24px;
+    border-radius: 3px;
+    object-fit: cover;
+    border: 1px solid #374151;
+    flex-shrink: 0;
+  }
+  .f-chip-info { min-width: 0; }
+  .f-chip-name {
+    font-size: 11px;
+    font-weight: 800;
+    color: #f3f4f6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .f-chip-sub { font-size: 9.5px; color: #9ca3af; font-weight: 700; }
 </style>
 </head>
 <body>
 <div class="frame">
+  <!-- HEADER -->
   <div class="header">
-    <div class="h-title">Current Patch Meta Snapshot</div>
-    <div class="h-sub">Live OpenDota Pro &amp; Immortal Bracket Statistics</div>
+    <div class="h-left">
+      <div class="rank-emblem">{{ rank.icon }}</div>
+      <div>
+        <div class="h-title"><span>{{ rank.name }}</span> META &mdash; TOP 5 BY POSITION</div>
+        <div class="h-sub">Live OpenDota Patch Statistics &bull; Pos 1 Carry &bull; Pos 2 Mid &bull; Pos 3 Offlane &bull; Pos 4 &amp; 5 Support</div>
+      </div>
+    </div>
+    <div class="h-right">
+      {% if mvp_hero %}
+      <div class="mvp-pill">
+        <img src="{{ mvp_hero.hero_img }}" />
+        <div>
+          <div class="mvp-lbl">👑 #1 Bracket Hero</div>
+          <div class="mvp-name">{{ mvp_hero.name }}</div>
+          <div class="mvp-stat">{{ mvp_hero.wr }}% WR &bull; {{ mvp_hero.picks_str }}</div>
+        </div>
+      </div>
+      {% endif %}
+      {% if slide_label %}
+      <div class="slide-pill">{{ slide_label }}</div>
+      {% endif %}
+    </div>
   </div>
 
-  <div class="cols">
-    <div class="panel">
-      <div class="panel-title">🔥 Highest Win Rate ({{ bracket_label }})</div>
-      <div class="rows">
-        {% for h in immortal_wr %}
-        <div class="row">
-          <div class="rank">#{{ loop.index }}</div>
-          <img src="{{ h.hero_img }}" />
-          <div>
-            <div class="hname">{{ h.name }}</div>
-            <div class="hsub">{{ h.picks }} picks</div>
+  <!-- 5 POSITION COLUMNS -->
+  <div class="pos-grid">
+    {% for col in positions %}
+    <div class="pos-col" style="--col-accent: {{ col.accent }};">
+      <div class="pos-head">
+        <span class="pos-tag">{{ col.code }}</span>
+        <span class="pos-name">{{ col.title }}</span>
+        <span class="pos-icon">{{ col.icon }}</span>
+      </div>
+
+      {% if col.top1 %}
+      <div class="top1-card">
+        <img src="{{ col.top1.hero_img }}" />
+        <div class="top1-overlay">
+          <div class="top1-top">
+            <span class="crown-badge">👑 #1</span>
+            <span class="wr-badge">{{ col.top1.wr }}%</span>
           </div>
-          <div class="stat-box">
-            <div class="stat-main" style="color:#4ade80;">{{ h.wr }}%</div>
-            <div class="bar-track"><div class="bar-fill" style="width:{{ h.wr }}%;background:#4ade80;"></div></div>
+          <div class="top1-bottom">
+            <div class="top1-name">{{ col.top1.name }}</div>
+            <div class="top1-picks">{{ col.top1.picks_str }}</div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="sub-list">
+        {% for h in col.rest %}
+        <div class="hero-row">
+          <div class="hr-main">
+            <div class="hr-rank">#{{ loop.index + 1 }}</div>
+            <img class="hr-img" src="{{ h.hero_img }}" />
+            <div class="hr-info">
+              <div class="hr-name">{{ h.name }}</div>
+              <div class="hr-picks">{{ h.picks_str }}</div>
+            </div>
+            <div class="hr-wr {{ h.wr_cls }}">{{ h.wr }}%</div>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:{{ h.bar_pct }}%;background:{{ h.bar_color }};"></div>
           </div>
         </div>
         {% endfor %}
       </div>
     </div>
+    {% endfor %}
+  </div>
 
-    <div class="panel">
-      <div class="panel-title">⚔️ Most Picked (Pro Scene)</div>
-      <div class="rows">
-        {% for h in pro_picks %}
-        <div class="row">
-          <div class="rank">#{{ loop.index }}</div>
-          <img src="{{ h.hero_img }}" />
-          <div>
-            <div class="hname">{{ h.name }}</div>
-            <div class="hsub">WR {{ h.wr }}%</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-main" style="color:#38bdf8;">{{ h.picks }}</div>
-            <div class="bar-track"><div class="bar-fill" style="width:{{ h.bar_pct }}%;background:#38bdf8;"></div></div>
-          </div>
+  <!-- BOTTOM MOST PICKED STRIP -->
+  <div class="footer">
+    <div class="f-label">🔥 Most Picked ({{ rank.name }})</div>
+    <div class="f-chips">
+      {% for mp in most_picked %}
+      <div class="f-chip">
+        <img src="{{ mp.hero_img }}" />
+        <div class="f-chip-info">
+          <div class="f-chip-name">{{ mp.name }}</div>
+          <div class="f-chip-sub">{{ mp.picks_str }} &bull; <span style="color:{{ '#4ade80' if mp.wr >= 50 else '#f87171' }};">{{ mp.wr }}%</span></div>
         </div>
-        {% endfor %}
       </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-title">🚫 Most Banned (Pro Scene)</div>
-      <div class="rows">
-        {% for h in pro_bans %}
-        <div class="row">
-          <div class="rank">#{{ loop.index }}</div>
-          <img src="{{ h.hero_img }}" />
-          <div>
-            <div class="hname">{{ h.name }}</div>
-            <div class="hsub">{{ h.picks }} picks &bull; {{ h.wr }}% WR</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-main" style="color:#f87171;">{{ h.bans }}</div>
-            <div class="bar-track"><div class="bar-fill" style="width:{{ h.bar_pct }}%;background:#f87171;"></div></div>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
+      {% endfor %}
     </div>
   </div>
 </div>

@@ -72,7 +72,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "analyze_fetching": "🔎 Analyzing match <code>{match_id}</code> and building carousel slides...",
         "profile_fetching": "👤 Loading profile, 20-game form, heroes &amp; peers for <code>{player_id}</code>...",
         "profile_fail": "Could not fetch player profile for ID <code>{player_id}</code>.",
-        "meta_fetching": "📊 Loading current Patch Meta (Pro &amp; Immortal)...",
+        "meta_fetching": "📊 Loading current Patch Meta (Top 5 per Position)...",
+        "meta_choose_rank": "📊 <b>Choose a Rank Bracket</b> to view the <b>Top 5 Meta Heroes</b> in every position (Pos 1–5), or get all 7 ranks as a swipeable carousel:",
+        "meta_rendering_all": "📚 Rendering all 7 Rank Meta slides (Herald → Divine+) as a swipeable carousel...",
         "meta_fail": "Could not fetch hero meta stats from OpenDota right now.",
         "unknown_input": "Tap any button from the menu below, or send a Match ID via <b>🔎 Analyze Match</b>.",
     },
@@ -114,7 +116,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "analyze_fetching": "🔎 در حال آنالیز بازی <code>{match_id}</code> و ساخت اسلایدها...",
         "profile_fetching": "👤 در حال دریافت پروفایل، فرم ۲۰ بازی اخیر و دوستان برای <code>{player_id}</code>...",
         "profile_fail": "دریافت پروفایل بازیکن <code>{player_id}</code> ناموفق بود.",
-        "meta_fetching": "📊 در حال دریافت متای فعلی پچ (پرو و ایمورتال)...",
+        "meta_fetching": "📊 در حال دریافت متای فعلی پچ (۵ هیروی برتر هر پست)...",
+        "meta_choose_rank": "📊 <b>رنک مورد نظر را انتخاب کنید</b> تا ۵ هیروی برتر هر پست (Pos 1 تا Pos 5) نمایش داده شود، یا همه ۷ رنک را به صورت کاروسل دریافت کنید:",
+        "meta_rendering_all": "📚 در حال ساخت کاروسل ۷ اسلایدی تمام رنک‌ها (Herald تا Divine+)...",
         "meta_fail": "دریافت آمار متای هیروها از OpenDota انجام نشد.",
         "unknown_input": "لطفاً از دکمه‌های منوی پایین استفاده کنید یا از <b>🔎 آنالیز بازی</b> استفاده کنید.",
     },
@@ -153,6 +157,25 @@ def build_filters_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
             InlineKeyboardButton(t(lang, "btn_add_tournament"), callback_data="filter_add_tournament"),
         ],
         [InlineKeyboardButton(t(lang, "btn_clear_filters"), callback_data="filter_clear")],
+    ])
+
+
+def build_meta_ranks_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
+    all_lbl = "📚 کاروسل همه رنک‌ها (۷ اسلاید)" if lang == "fa" else "📚 All Ranks Carousel (7 Slides)"
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("🥉 Herald", callback_data="meta_rank:herald"),
+            InlineKeyboardButton("🛡️ Guardian", callback_data="meta_rank:guardian"),
+            InlineKeyboardButton("⚔️ Crusader", callback_data="meta_rank:crusader"),
+            InlineKeyboardButton("🏛️ Archon", callback_data="meta_rank:archon"),
+        ],
+        [
+            InlineKeyboardButton("🌟 Legend", callback_data="meta_rank:legend"),
+            InlineKeyboardButton("💎 Ancient", callback_data="meta_rank:ancient"),
+            InlineKeyboardButton("👑 Divine+", callback_data="meta_rank:divine"),
+            InlineKeyboardButton("🏆 Pro", callback_data="meta_rank:pro"),
+        ],
+        [InlineKeyboardButton(all_lbl, callback_data="meta_rank:all")],
     ])
 
 

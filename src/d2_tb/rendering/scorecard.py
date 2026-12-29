@@ -4,6 +4,12 @@ from typing import Dict, Any, List, Optional
 from jinja2 import Environment, FileSystemLoader
 from playwright.async_api import async_playwright
 from d2_tb.rendering.assets import AssetManager
+from d2_tb.rendering.meta_roles import (
+    POSITIONS_META,
+    RANK_BRACKETS,
+    ORDERED_PUB_RANKS,
+    get_hero_positions,
+)
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -770,65 +776,96 @@ class ScorecardRenderer:
             await self._render_html(html2, "_render_prof2.html"),
         ]
 
-    # ---------- Patch Meta Card ----------
+    # ---------- Patch Meta Cards (Per-Rank, Top 5 Per Position) ----------
 
-    async def render_meta_card(self, hero_stats: List[Dict[str, Any]]) -> io.BytesIO:
-        # 1. Highest High-MMR Win Rate (Immortal if available, else Divine 7_pick, else All Pubs)
-        has_immortal = any(int(h.get("8_pick") or 0) >= 100 for h in hero_stats)
-        if has_immortal:
-            pick_key, win_key, bracket_label = "8_pick", "8_win", "IMMORTAL"
-        else:
-            pick_key, win_key, bracket_label = "7_pick", "7_win", "DIVINE+"
+    async def render_rank_meta(
+        self,
+        hero_stats: List[Dict[str, Any]],
+        rank_key: str = "divine",
+        slide_label: str = "",
+    ) -> io.BytesIO:
+        rank = dict(RANK_BRACKETS.get(rank_key, RANK_BRACKETS["divine"]))
+        pick_key = rank["pick_key"]
+        win_key = rank["win_key"]
+        min_picks = rank["min_picks"]
 
-        imm_candidates = []
-        for h in hero_stats:
+        # Automatically upgrade Divine+ to Immortal if OpenDota has Immortal pick data
+        if rank["key"] == "divine" and any(int(h.get("8_pick") or 0) >= 100 for h in hero_stats):
+            pick_key, win_key, rank["name"] = "8_pick", "8_win", "IMMORTAL"
+
+        def fmt_picks(p: int, bans: int = 0) -> str:
+            if rank["key"] == "pro":
+                return f"{p}p / {bans}b"
+            if p >= 1000:
+                return f"{p / 1000:.1f}K picks"
+            return f"{p} picks"
+
+        def build_hero_entry(h: Dict[str, Any]) -> Dict[str, Any]:
             picks = int(h.get(pick_key) or 0)
             wins = int(h.get(win_key) or 0)
-            if picks >= 100:
-                imm_candidates.append({
-                    "hero_img": _file_uri(self.assets.get_hero_path(int(h.get("id", 0)))),
-                    "name": h.get("localized_name") or self.assets.get_hero_display_name(int(h.get("id", 0))),
-                    "picks": f"{picks:,}",
-                    "wr": round((wins / picks) * 100, 1),
-                })
-        immortal_wr = sorted(imm_candidates, key=lambda x: x["wr"], reverse=True)[:8]
+            bans = int(h.get("pro_ban") or 0)
+            wr = round((wins / max(picks, 1)) * 100, 1)
+            # Map WR 44%..60% into visual bar 12%..100%
+            bar_pct = round(max(12.0, min(100.0, ((wr - 44.0) / 16.0) * 100.0)), 1)
+            if wr >= 54.0:
+                wr_cls, bar_color = "wr-high", "#4ade80"
+            elif wr >= 51.0:
+                wr_cls, bar_color = "wr-good", "#fbbf24"
+            else:
+                wr_cls, bar_color = "wr-mid", "#64748b"
+            hid = int(h.get("id") or 0)
+            return {
+                "id": hid,
+                "hero_img": _file_uri(self.assets.get_hero_path(hid)),
+                "name": h.get("localized_name") or self.assets.get_hero_display_name(hid),
+                "picks": picks,
+                "picks_str": fmt_picks(picks, bans),
+                "wr": wr,
+                "wr_cls": wr_cls,
+                "bar_pct": bar_pct,
+                "bar_color": bar_color,
+            }
 
-        # 2. Most Picked Pro
-        pro_sorted_picks = sorted(hero_stats, key=lambda h: int(h.get("pro_pick") or 0), reverse=True)[:8]
-        max_picks = max([int(h.get("pro_pick") or 0) for h in pro_sorted_picks] + [1])
-        pro_picks = []
-        for h in pro_sorted_picks:
-            p = int(h.get("pro_pick") or 0)
-            w = int(h.get("pro_win") or 0)
-            pro_picks.append({
-                "hero_img": _file_uri(self.assets.get_hero_path(int(h.get("id", 0)))),
-                "name": h.get("localized_name") or self.assets.get_hero_display_name(int(h.get("id", 0))),
-                "picks": p,
-                "wr": round((w / max(p, 1)) * 100, 1),
-                "bar_pct": round((p / max_picks) * 100, 1),
-            })
+        eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) >= min_picks]
+        if len(eligible) < 25:
+            eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) > 0]
 
-        # 3. Most Banned Pro
-        pro_sorted_bans = sorted(hero_stats, key=lambda h: int(h.get("pro_ban") or 0), reverse=True)[:8]
-        max_bans = max([int(h.get("pro_ban") or 0) for h in pro_sorted_bans] + [1])
-        pro_bans = []
-        for h in pro_sorted_bans:
-            p = int(h.get("pro_pick") or 0)
-            w = int(h.get("pro_win") or 0)
-            b = int(h.get("pro_ban") or 0)
-            pro_bans.append({
-                "hero_img": _file_uri(self.assets.get_hero_path(int(h.get("id", 0)))),
-                "name": h.get("localized_name") or self.assets.get_hero_display_name(int(h.get("id", 0))),
-                "picks": p,
-                "bans": b,
-                "wr": round((w / max(p, 1)) * 100, 1),
-                "bar_pct": round((b / max_bans) * 100, 1),
+        all_entries = [build_hero_entry(h) for h in eligible]
+        mvp_hero = max(all_entries, key=lambda x: (x["wr"], x["picks"])) if all_entries else None
+        most_picked = sorted(all_entries, key=lambda x: x["picks"], reverse=True)[:5]
+
+        positions_ctx = []
+        for pm in POSITIONS_META:
+            pos_num = pm["pos"]
+            pos_heroes = [h for h in eligible if get_hero_positions(h)[0] == pos_num]
+            pos_entries = sorted(
+                [build_hero_entry(h) for h in pos_heroes],
+                key=lambda x: (x["wr"], x["picks"]),
+                reverse=True,
+            )[:5]
+            positions_ctx.append({
+                **pm,
+                "top1": pos_entries[0] if pos_entries else None,
+                "rest": pos_entries[1:5],
             })
 
         html = self.env.get_template("slide_meta.html").render(
-            bracket_label=bracket_label,
-            immortal_wr=immortal_wr,
-            pro_picks=pro_picks,
-            pro_bans=pro_bans,
+            rank=rank,
+            mvp_hero=mvp_hero,
+            slide_label=slide_label,
+            positions=positions_ctx,
+            most_picked=most_picked,
         )
-        return await self._render_html(html, "_render_meta.html")
+        return await self._render_html(html, f"_render_meta_{rank['key']}.html")
+
+    async def render_all_ranks_meta_carousel(self, hero_stats: List[Dict[str, Any]]) -> List[io.BytesIO]:
+        slides: List[io.BytesIO] = []
+        total = len(ORDERED_PUB_RANKS)
+        for idx, rkey in enumerate(ORDERED_PUB_RANKS, start=1):
+            slides.append(
+                await self.render_rank_meta(hero_stats, rank_key=rkey, slide_label=f"Slide {idx}/{total}")
+            )
+        return slides
+
+    async def render_meta_card(self, hero_stats: List[Dict[str, Any]]) -> io.BytesIO:
+        return await self.render_rank_meta(hero_stats, rank_key="divine")

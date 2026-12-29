@@ -11,8 +11,10 @@ from d2_tb.bot.i18n import (
     t,
     build_main_keyboard,
     build_filters_inline_keyboard,
+    build_meta_ranks_inline_keyboard,
     match_button_action,
 )
+from d2_tb.rendering.meta_roles import RANK_BRACKETS
 
 
 def build_pro_caption(details: dict, lang: str = "en", slide_count: int = 1) -> str:
@@ -310,18 +312,46 @@ class BotHandlers:
         )
         await send_carousel(context.bot, chat_id, slides, cap)
 
+    async def _send_meta_for_rank(self, bot: Bot, chat_id: int, lang: str, rank_key: str) -> None:
+        hero_stats = await self.opendota.get_hero_stats()
+        if not hero_stats:
+            await bot.send_message(chat_id=chat_id, text=t(lang, "meta_fail"))
+            return
+
+        if rank_key == "all":
+            slides = await self.renderer.render_all_ranks_meta_carousel(hero_stats)
+            cap = (
+                "📊 متای ۵ هیروی برتر هر پست در تمام رنک‌ها (Herald → Divine+)\n🖼 برای دیدن هر رنک ورق بزنید 👉"
+                if lang == "fa"
+                else "📊 Top 5 Meta Heroes per Position across All 7 Ranks (Herald → Divine+)\n🖼 Swipe through all brackets 👉"
+            )
+            await send_carousel(bot, chat_id, slides, cap)
+            return
+
+        rinfo = RANK_BRACKETS.get(rank_key, RANK_BRACKETS["divine"])
+        img = await self.renderer.render_rank_meta(hero_stats, rank_key=rinfo["key"])
+        cap = (
+            f"{rinfo['icon']} متای رنک {rinfo['name']} — ۵ هیروی برتر هر پست (Pos 1 تا Pos 5)"
+            if lang == "fa"
+            else f"{rinfo['icon']} {rinfo['name']} Meta — Top 5 Heroes in Every Position (Pos 1–5)"
+        )
+        await send_carousel(bot, chat_id, [img], cap)
+
     async def patch_meta(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat_id = update.effective_message.chat_id
         lang = self._lang(chat_id)
-        await update.message.reply_text(t(lang, "meta_fetching"), parse_mode="HTML")
-        hero_stats = await self.opendota.get_hero_stats()
-        if not hero_stats:
-            await update.message.reply_text(t(lang, "meta_fail"))
+        arg = (" ".join(context.args).strip().lower() if context.args else "")
+        if arg in RANK_BRACKETS or arg == "all":
+            msg_key = "meta_rendering_all" if arg == "all" else "meta_fetching"
+            await update.message.reply_text(t(lang, msg_key), parse_mode="HTML")
+            await self._send_meta_for_rank(context.bot, chat_id, lang, arg)
             return
 
-        img = await self.renderer.render_meta_card(hero_stats)
-        cap = "📊 متای فعلی پچ (ایمورتال و مسابقات پرو)" if lang == "fa" else "📊 Current Patch Meta (Immortal WR, Pro Picks & Bans)"
-        await send_carousel(context.bot, chat_id, [img], cap)
+        await update.message.reply_text(
+            t(lang, "meta_choose_rank"),
+            parse_mode="HTML",
+            reply_markup=build_meta_ranks_inline_keyboard(lang),
+        )
 
     async def handle_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         query = update.callback_query
@@ -338,6 +368,11 @@ class BotHandlers:
         elif query.data == "filter_clear":
             self.state.clear_filters()
             await query.message.reply_text(t(lang, "cleared_filters"), parse_mode="HTML")
+        elif query.data and query.data.startswith("meta_rank:"):
+            rank_key = query.data.split(":", 1)[1]
+            msg_key = "meta_rendering_all" if rank_key == "all" else "meta_fetching"
+            await query.message.reply_text(t(lang, msg_key), parse_mode="HTML")
+            await self._send_meta_for_rank(context.bot, chat_id, lang, rank_key)
 
     async def handle_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not update.message or not update.message.text:
