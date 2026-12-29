@@ -4,6 +4,7 @@ from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
 from d2_tb.config import Config, logger
 from d2_tb.clients.opendota import OpenDotaClient
+from d2_tb.clients.stratz import StratzClient
 from d2_tb.rendering.scorecard import ScorecardRenderer
 from d2_tb.storage.state import StateManager
 from d2_tb.bot.handlers import BotHandlers
@@ -25,9 +26,10 @@ async def _error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> 
 async def run_bot() -> None:
     state = StateManager()
     opendota = OpenDotaClient()
+    stratz = StratzClient()
     renderer = ScorecardRenderer()
 
-    handlers = BotHandlers(state, opendota, renderer)
+    handlers = BotHandlers(state, opendota, renderer, stratz=stratz)
     jobs = BackgroundJobs(state, opendota, renderer)
 
     application = Application.builder().token(Config.TELEGRAM_TOKEN).build()
@@ -80,6 +82,7 @@ async def run_bot() -> None:
         await application.shutdown()
         await renderer.close()
         await opendota.close()
+        await stratz.close()
 
 
 def main() -> None:

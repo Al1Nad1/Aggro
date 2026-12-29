@@ -73,8 +73,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "profile_fetching": "👤 Loading profile, 20-game form, heroes &amp; peers for <code>{player_id}</code>...",
         "profile_fail": "Could not fetch player profile for ID <code>{player_id}</code>.",
         "meta_fetching": "📊 Loading current Patch Meta (Top 5 per Position)...",
-        "meta_choose_rank": "📊 <b>Choose a Rank Bracket</b> to view the <b>Top 5 Meta Heroes</b> in every position (Pos 1–5), or get all 7 ranks as a swipeable carousel:",
-        "meta_rendering_all": "📚 Rendering all 7 Rank Meta slides (Herald → Divine+) as a swipeable carousel...",
+        "meta_choose_rank": "📊 <b>Choose a Rank Bracket</b> for <b>STRATZ Exact Top 5 Heroes</b> in every position (Pos 1–5), or get all 8 ranks as a swipeable carousel:",
+        "meta_rendering_all": "📚 Rendering all 8 Rank Meta slides (Herald → Immortal) with exact Role-Queue stats...",
         "meta_fail": "Could not fetch hero meta stats from OpenDota right now.",
         "unknown_input": "Tap any button from the menu below, or send a Match ID via <b>🔎 Analyze Match</b>.",
     },
@@ -117,8 +117,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "profile_fetching": "👤 در حال دریافت پروفایل، فرم ۲۰ بازی اخیر و دوستان برای <code>{player_id}</code>...",
         "profile_fail": "دریافت پروفایل بازیکن <code>{player_id}</code> ناموفق بود.",
         "meta_fetching": "📊 در حال دریافت متای فعلی پچ (۵ هیروی برتر هر پست)...",
-        "meta_choose_rank": "📊 <b>رنک مورد نظر را انتخاب کنید</b> تا ۵ هیروی برتر هر پست (Pos 1 تا Pos 5) نمایش داده شود، یا همه ۷ رنک را به صورت کاروسل دریافت کنید:",
-        "meta_rendering_all": "📚 در حال ساخت کاروسل ۷ اسلایدی تمام رنک‌ها (Herald تا Divine+)...",
+        "meta_choose_rank": "📊 <b>رنک مورد نظر را انتخاب کنید</b> تا ۵ هیروی برتر هر پست (Pos 1 تا Pos 5) با آمار دقیق STRATZ نمایش داده شود، یا همه ۸ رنک را به صورت کاروسل دریافت کنید:",
+        "meta_rendering_all": "📚 در حال ساخت کاروسل ۸ اسلایدی تمام رنک‌ها (Herald تا Immortal)...",
         "meta_fail": "دریافت آمار متای هیروها از OpenDota انجام نشد.",
         "unknown_input": "لطفاً از دکمه‌های منوی پایین استفاده کنید یا از <b>🔎 آنالیز بازی</b> استفاده کنید.",
     },
@@ -161,7 +161,8 @@ def build_filters_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
 
 
 def build_meta_ranks_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
-    all_lbl = "📚 کاروسل همه رنک‌ها (۷ اسلاید)" if lang == "fa" else "📚 All Ranks Carousel (7 Slides)"
+    all_lbl = "📚 کاروسل همه رنک‌ها (۸ اسلاید)" if lang == "fa" else "📚 All 8 Ranks Carousel"
+    pro_lbl = "🏆 مسابقات پرو" if lang == "fa" else "🏆 Pro Scene"
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("🥉 Herald", callback_data="meta_rank:herald"),
@@ -172,10 +173,13 @@ def build_meta_ranks_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton("🌟 Legend", callback_data="meta_rank:legend"),
             InlineKeyboardButton("💎 Ancient", callback_data="meta_rank:ancient"),
-            InlineKeyboardButton("👑 Divine+", callback_data="meta_rank:divine"),
-            InlineKeyboardButton("🏆 Pro", callback_data="meta_rank:pro"),
+            InlineKeyboardButton("👑 Divine", callback_data="meta_rank:divine"),
+            InlineKeyboardButton("🔥 Immortal", callback_data="meta_rank:immortal"),
         ],
-        [InlineKeyboardButton(all_lbl, callback_data="meta_rank:all")],
+        [
+            InlineKeyboardButton(pro_lbl, callback_data="meta_rank:pro"),
+            InlineKeyboardButton(all_lbl, callback_data="meta_rank:all"),
+        ],
     ])
 
 

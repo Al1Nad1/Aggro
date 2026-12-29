@@ -15,6 +15,9 @@ class Config:
     _raw_id = os.getenv("TARGET_PLAYER_ID", "")
     PLAYER_ID = str(_raw_id).strip().replace('"', "").replace("'", "")
 
+    # Optional STRATZ GraphQL API token for exact per-rank x per-position meta
+    STRATZ_API_TOKEN = os.getenv("STRATZ_API_TOKEN", "").strip().replace('"', "").replace("'", "")
+
     POLL_INTERVAL = 60
     PRO_POLL_INTERVAL = 60
 

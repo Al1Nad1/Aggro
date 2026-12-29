@@ -776,81 +776,158 @@ class ScorecardRenderer:
             await self._render_html(html2, "_render_prof2.html"),
         ]
 
-    # ---------- Patch Meta Cards (Per-Rank, Top 5 Per Position) ----------
+    # ---------- Patch Meta Cards (Per-Rank, Top 5 Per Position: STRATZ Exact Role + OpenDota Fallback) ----------
 
     async def render_rank_meta(
         self,
         hero_stats: List[Dict[str, Any]],
         rank_key: str = "divine",
         slide_label: str = "",
+        stratz_pos_data: Optional[Dict[int, List[Dict[str, Any]]]] = None,
     ) -> io.BytesIO:
         rank = dict(RANK_BRACKETS.get(rank_key, RANK_BRACKETS["divine"]))
-        pick_key = rank["pick_key"]
-        win_key = rank["win_key"]
-        min_picks = rank["min_picks"]
+        hero_name_by_id = {
+            int(h.get("id") or 0): h.get("localized_name") or self.assets.get_hero_display_name(int(h.get("id") or 0))
+            for h in (hero_stats or [])
+        }
 
-        # Automatically upgrade Divine+ to Immortal if OpenDota has Immortal pick data
-        if rank["key"] == "divine" and any(int(h.get("8_pick") or 0) >= 100 for h in hero_stats):
-            pick_key, win_key, rank["name"] = "8_pick", "8_win", "IMMORTAL"
-
-        def fmt_picks(p: int, bans: int = 0) -> str:
-            if rank["key"] == "pro":
-                return f"{p}p / {bans}b"
-            if p >= 1000:
-                return f"{p / 1000:.1f}K picks"
-            return f"{p} picks"
-
-        def build_hero_entry(h: Dict[str, Any]) -> Dict[str, Any]:
-            picks = int(h.get(pick_key) or 0)
-            wins = int(h.get(win_key) or 0)
-            bans = int(h.get("pro_ban") or 0)
-            wr = round((wins / max(picks, 1)) * 100, 1)
-            # Map WR 44%..60% into visual bar 12%..100%
+        def style_wr(wr: float) -> tuple[str, str, float]:
             bar_pct = round(max(12.0, min(100.0, ((wr - 44.0) / 16.0) * 100.0)), 1)
             if wr >= 54.0:
-                wr_cls, bar_color = "wr-high", "#4ade80"
-            elif wr >= 51.0:
-                wr_cls, bar_color = "wr-good", "#fbbf24"
-            else:
-                wr_cls, bar_color = "wr-mid", "#64748b"
-            hid = int(h.get("id") or 0)
-            return {
-                "id": hid,
-                "hero_img": _file_uri(self.assets.get_hero_path(hid)),
-                "name": h.get("localized_name") or self.assets.get_hero_display_name(hid),
-                "picks": picks,
-                "picks_str": fmt_picks(picks, bans),
-                "wr": wr,
-                "wr_cls": wr_cls,
-                "bar_pct": bar_pct,
-                "bar_color": bar_color,
-            }
+                return "wr-high", "#4ade80", bar_pct
+            if wr >= 51.0:
+                return "wr-good", "#fbbf24", bar_pct
+            return "wr-mid", "#64748b", bar_pct
 
-        eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) >= min_picks]
-        if len(eligible) < 25:
-            eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) > 0]
-
-        all_entries = [build_hero_entry(h) for h in eligible]
-        mvp_hero = max(all_entries, key=lambda x: (x["wr"], x["picks"])) if all_entries else None
-        most_picked = sorted(all_entries, key=lambda x: x["picks"], reverse=True)[:5]
+        def fmt_count(p: int, pr: Optional[float] = None, bans: int = 0) -> str:
+            if rank["key"] == "pro":
+                return f"{p}p / {bans}b"
+            c_str = f"{p / 1000:.1f}K" if p >= 1000 else str(p)
+            if pr is not None:
+                return f"{c_str} • {pr:.1f}% PR"
+            return f"{c_str} picks"
 
         positions_ctx = []
-        for pm in POSITIONS_META:
-            pos_num = pm["pos"]
-            pos_heroes = [h for h in eligible if get_hero_positions(h)[0] == pos_num]
-            pos_entries = sorted(
-                [build_hero_entry(h) for h in pos_heroes],
-                key=lambda x: (x["wr"], x["picks"]),
-                reverse=True,
-            )[:5]
-            positions_ctx.append({
-                **pm,
-                "top1": pos_entries[0] if pos_entries else None,
-                "rest": pos_entries[1:5],
-            })
+        all_pos_entries: List[Dict[str, Any]] = []
+        most_picked: List[Dict[str, Any]] = []
+
+        if stratz_pos_data and any(stratz_pos_data.values()):
+            # Exact STRATZ Role-Queue Per-Rank x Per-Position stats (Last 7 Days)
+            data_source_note = "STRATZ Exact Role-Queue Data (Last 7 Days) • Ranked All Pick • Pos 1–5"
+            hero_totals: Dict[int, List[int]] = {}  # hid -> [matches, wins]
+
+            for pm in POSITIONS_META:
+                pos_num = pm["pos"]
+                rows = stratz_pos_data.get(pos_num) or []
+                total_pos_matches = sum(int(x.get("matchCount") or 0) for x in rows)
+                # Accumulate overall picks per hero across all 5 positions
+                for x in rows:
+                    hid = int(x.get("heroId") or 0)
+                    mc = int(x.get("matchCount") or 0)
+                    wc = int(x.get("winCount") or 0)
+                    if hid:
+                        cur = hero_totals.setdefault(hid, [0, 0])
+                        cur[0] += mc
+                        cur[1] += wc
+
+                # Threshold: >= 0.4% position pick rate (min 150 matches) so Top 5 are real meta picks
+                min_mc = max(150, int(total_pos_matches * 0.004))
+                filtered = [x for x in rows if int(x.get("matchCount") or 0) >= min_mc]
+                if len(filtered) < 5:
+                    filtered = [x for x in rows if int(x.get("matchCount") or 0) >= 30]
+
+                entries = []
+                for x in filtered:
+                    hid = int(x.get("heroId") or 0)
+                    mc = int(x.get("matchCount") or 0)
+                    wc = int(x.get("winCount") or 0)
+                    wr = round((wc / max(mc, 1)) * 100, 1)
+                    pr = (mc / max(total_pos_matches / 2.0, 1.0)) * 100.0
+                    wr_cls, bar_color, bar_pct = style_wr(wr)
+                    entries.append({
+                        "id": hid,
+                        "hero_img": _file_uri(self.assets.get_hero_path(hid)),
+                        "name": hero_name_by_id.get(hid) or self.assets.get_hero_display_name(hid),
+                        "picks": mc,
+                        "picks_str": fmt_count(mc, pr=pr),
+                        "wr": wr,
+                        "wr_cls": wr_cls,
+                        "bar_pct": bar_pct,
+                        "bar_color": bar_color,
+                    })
+
+                top5 = sorted(entries, key=lambda e: (e["wr"], e["picks"]), reverse=True)[:5]
+                all_pos_entries.extend(top5)
+                positions_ctx.append({
+                    **pm,
+                    "top1": top5[0] if top5 else None,
+                    "rest": top5[1:5],
+                })
+
+            for hid, (mc, wc) in sorted(hero_totals.items(), key=lambda kv: kv[1][0], reverse=True)[:5]:
+                wr = round((wc / max(mc, 1)) * 100, 1)
+                most_picked.append({
+                    "hero_img": _file_uri(self.assets.get_hero_path(hid)),
+                    "name": hero_name_by_id.get(hid) or self.assets.get_hero_display_name(hid),
+                    "picks_str": fmt_count(mc),
+                    "wr": wr,
+                })
+            mvp_hero = max(all_pos_entries, key=lambda x: (x["wr"], x["picks"])) if all_pos_entries else None
+
+        else:
+            # OpenDota Fallback (also used for Pro Scene)
+            data_source_note = "OpenDota Live Patch Statistics • Pos 1 Carry • Pos 2 Mid • Pos 3 Offlane • Pos 4 & 5 Support"
+            pick_key = rank["pick_key"]
+            win_key = rank["win_key"]
+            min_picks = rank["min_picks"]
+
+            if rank["key"] == "immortal" and not any(int(h.get("8_pick") or 0) >= 100 for h in hero_stats):
+                pick_key, win_key, rank["name"] = "7_pick", "7_win", "DIVINE+"
+
+            def build_od_entry(h: Dict[str, Any]) -> Dict[str, Any]:
+                picks = int(h.get(pick_key) or 0)
+                wins = int(h.get(win_key) or 0)
+                bans = int(h.get("pro_ban") or 0)
+                wr = round((wins / max(picks, 1)) * 100, 1)
+                wr_cls, bar_color, bar_pct = style_wr(wr)
+                hid = int(h.get("id") or 0)
+                return {
+                    "id": hid,
+                    "hero_img": _file_uri(self.assets.get_hero_path(hid)),
+                    "name": h.get("localized_name") or self.assets.get_hero_display_name(hid),
+                    "picks": picks,
+                    "picks_str": fmt_count(picks, bans=bans),
+                    "wr": wr,
+                    "wr_cls": wr_cls,
+                    "bar_pct": bar_pct,
+                    "bar_color": bar_color,
+                }
+
+            eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) >= min_picks]
+            if len(eligible) < 25:
+                eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) > 0]
+
+            all_entries = [build_od_entry(h) for h in eligible]
+            mvp_hero = max(all_entries, key=lambda x: (x["wr"], x["picks"])) if all_entries else None
+            most_picked = sorted(all_entries, key=lambda x: x["picks"], reverse=True)[:5]
+
+            for pm in POSITIONS_META:
+                pos_num = pm["pos"]
+                pos_heroes = [h for h in eligible if get_hero_positions(h)[0] == pos_num]
+                pos_entries = sorted(
+                    [build_od_entry(h) for h in pos_heroes],
+                    key=lambda x: (x["wr"], x["picks"]),
+                    reverse=True,
+                )[:5]
+                positions_ctx.append({
+                    **pm,
+                    "top1": pos_entries[0] if pos_entries else None,
+                    "rest": pos_entries[1:5],
+                })
 
         html = self.env.get_template("slide_meta.html").render(
             rank=rank,
+            data_source_note=data_source_note,
             mvp_hero=mvp_hero,
             slide_label=slide_label,
             positions=positions_ctx,
@@ -858,12 +935,22 @@ class ScorecardRenderer:
         )
         return await self._render_html(html, f"_render_meta_{rank['key']}.html")
 
-    async def render_all_ranks_meta_carousel(self, hero_stats: List[Dict[str, Any]]) -> List[io.BytesIO]:
+    async def render_all_ranks_meta_carousel(
+        self,
+        hero_stats: List[Dict[str, Any]],
+        stratz_by_rank: Optional[Dict[str, Optional[Dict[int, List[Dict[str, Any]]]]]] = None,
+    ) -> List[io.BytesIO]:
         slides: List[io.BytesIO] = []
         total = len(ORDERED_PUB_RANKS)
+        stratz_map = stratz_by_rank or {}
         for idx, rkey in enumerate(ORDERED_PUB_RANKS, start=1):
             slides.append(
-                await self.render_rank_meta(hero_stats, rank_key=rkey, slide_label=f"Slide {idx}/{total}")
+                await self.render_rank_meta(
+                    hero_stats,
+                    rank_key=rkey,
+                    slide_label=f"Slide {idx}/{total}",
+                    stratz_pos_data=stratz_map.get(rkey),
+                )
             )
         return slides
 

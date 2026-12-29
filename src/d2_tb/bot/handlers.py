@@ -1,10 +1,12 @@
+import asyncio
 import html
 import io
-from typing import Dict, List
+from typing import Dict, List, Optional
 from telegram import Update, InputMediaPhoto, Bot
 from telegram.ext import ContextTypes
 from d2_tb.config import Config, logger
 from d2_tb.clients.opendota import OpenDotaClient
+from d2_tb.clients.stratz import StratzClient
 from d2_tb.rendering.scorecard import ScorecardRenderer
 from d2_tb.storage.state import StateManager
 from d2_tb.bot.i18n import (
@@ -14,7 +16,7 @@ from d2_tb.bot.i18n import (
     build_meta_ranks_inline_keyboard,
     match_button_action,
 )
-from d2_tb.rendering.meta_roles import RANK_BRACKETS
+from d2_tb.rendering.meta_roles import RANK_BRACKETS, ORDERED_PUB_RANKS
 
 
 def build_pro_caption(details: dict, lang: str = "en", slide_count: int = 1) -> str:
@@ -99,10 +101,17 @@ async def send_carousel(bot: Bot, chat_id: int, slides: List[io.BytesIO], captio
 class BotHandlers:
     """Telegram command, bilingual button-menu, and inline-callback handlers."""
 
-    def __init__(self, state: StateManager, opendota: OpenDotaClient, renderer: ScorecardRenderer):
+    def __init__(
+        self,
+        state: StateManager,
+        opendota: OpenDotaClient,
+        renderer: ScorecardRenderer,
+        stratz: Optional[StratzClient] = None,
+    ):
         self.state = state
         self.opendota = opendota
         self.renderer = renderer
+        self.stratz = stratz or StratzClient()
         self._pending_input: Dict[int, str] = {}
 
     def _lang(self, chat_id: int) -> str:
@@ -314,26 +323,36 @@ class BotHandlers:
 
     async def _send_meta_for_rank(self, bot: Bot, chat_id: int, lang: str, rank_key: str) -> None:
         hero_stats = await self.opendota.get_hero_stats()
-        if not hero_stats:
+        if not hero_stats and not self.stratz.enabled:
             await bot.send_message(chat_id=chat_id, text=t(lang, "meta_fail"))
             return
 
         if rank_key == "all":
-            slides = await self.renderer.render_all_ranks_meta_carousel(hero_stats)
+            stratz_by_rank = {}
+            if self.stratz.enabled:
+                results = await asyncio.gather(
+                    *(self.stratz.get_rank_position_meta(rk) for rk in ORDERED_PUB_RANKS)
+                )
+                stratz_by_rank = dict(zip(ORDERED_PUB_RANKS, results))
+            slides = await self.renderer.render_all_ranks_meta_carousel(hero_stats or [], stratz_by_rank=stratz_by_rank)
             cap = (
-                "📊 متای ۵ هیروی برتر هر پست در تمام رنک‌ها (Herald → Divine+)\n🖼 برای دیدن هر رنک ورق بزنید 👉"
+                "📊 متای ۵ هیروی برتر هر پست در تمام رنک‌ها (Herald → Immortal)\n🖼 برای دیدن هر رنک ورق بزنید 👉"
                 if lang == "fa"
-                else "📊 Top 5 Meta Heroes per Position across All 7 Ranks (Herald → Divine+)\n🖼 Swipe through all brackets 👉"
+                else "📊 Top 5 Meta Heroes per Position across All 8 Ranks (Herald → Immortal)\n🖼 Swipe through all brackets 👉"
             )
             await send_carousel(bot, chat_id, slides, cap)
             return
 
-        rinfo = RANK_BRACKETS.get(rank_key, RANK_BRACKETS["divine"])
-        img = await self.renderer.render_rank_meta(hero_stats, rank_key=rinfo["key"])
+        rinfo = RANK_BRACKETS.get(rank_key, RANK_BRACKETS["immortal"])
+        stratz_data = await self.stratz.get_rank_position_meta(rinfo["key"]) if rinfo["key"] != "pro" else None
+        img = await self.renderer.render_rank_meta(
+            hero_stats or [], rank_key=rinfo["key"], stratz_pos_data=stratz_data
+        )
+        src_tag = " (STRATZ)" if stratz_data else " (OpenDota)"
         cap = (
-            f"{rinfo['icon']} متای رنک {rinfo['name']} — ۵ هیروی برتر هر پست (Pos 1 تا Pos 5)"
+            f"{rinfo['icon']} متای رنک {rinfo['name']} — ۵ هیروی برتر هر پست (Pos 1 تا Pos 5){src_tag}"
             if lang == "fa"
-            else f"{rinfo['icon']} {rinfo['name']} Meta — Top 5 Heroes in Every Position (Pos 1–5)"
+            else f"{rinfo['icon']} {rinfo['name']} Meta — Top 5 Heroes in Every Position (Pos 1–5){src_tag}"
         )
         await send_carousel(bot, chat_id, [img], cap)
 

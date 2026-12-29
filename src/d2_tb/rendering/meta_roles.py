@@ -182,9 +182,14 @@ RANK_BRACKETS: Dict[str, Dict[str, Any]] = {
         "accent": "#60a5fa", "bg_tint": "rgba(96, 165, 250, 0.15)",
     },
     "divine": {
-        "key": "divine", "name": "DIVINE+", "icon": "👑",
+        "key": "divine", "name": "DIVINE", "icon": "👑",
         "pick_key": "7_pick", "win_key": "7_win", "min_picks": 300,
         "accent": "#fbbf24", "bg_tint": "rgba(251, 191, 36, 0.16)",
+    },
+    "immortal": {
+        "key": "immortal", "name": "IMMORTAL", "icon": "🔥",
+        "pick_key": "8_pick", "win_key": "8_win", "min_picks": 100,
+        "accent": "#ef4444", "bg_tint": "rgba(239, 68, 68, 0.18)",
     },
     "pro": {
         "key": "pro", "name": "PRO SCENE", "icon": "🏆",
@@ -193,7 +198,7 @@ RANK_BRACKETS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-ORDERED_PUB_RANKS = ["herald", "guardian", "crusader", "archon", "legend", "ancient", "divine"]
+ORDERED_PUB_RANKS = ["herald", "guardian", "crusader", "archon", "legend", "ancient", "divine", "immortal"]
 
 
 def get_hero_positions(hero: Dict[str, Any]) -> List[int]:
