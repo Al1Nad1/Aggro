@@ -8,6 +8,7 @@ from d2_tb.rendering.meta_roles import (
     POSITIONS_META,
     RANK_BRACKETS,
     ORDERED_PUB_RANKS,
+    compute_meta_score,
     get_hero_positions,
 )
 
@@ -830,8 +831,8 @@ class ScorecardRenderer:
                         cur[0] += mc
                         cur[1] += wc
 
-                # Threshold: >= 0.4% position pick rate (min 150 matches) so Top 5 are real meta picks
-                min_mc = max(150, int(total_pos_matches * 0.004))
+                # Threshold: >= 1% position pick rate (min 200 matches) + Bayesian Meta Score (WR x Volume)
+                min_mc = max(200, int(total_pos_matches * 0.01))
                 filtered = [x for x in rows if int(x.get("matchCount") or 0) >= min_mc]
                 if len(filtered) < 5:
                     filtered = [x for x in rows if int(x.get("matchCount") or 0) >= 30]
@@ -843,6 +844,7 @@ class ScorecardRenderer:
                     wc = int(x.get("winCount") or 0)
                     wr = round((wc / max(mc, 1)) * 100, 1)
                     pr = (mc / max(total_pos_matches / 2.0, 1.0)) * 100.0
+                    meta_score = compute_meta_score(wc, mc, total_pos_matches)
                     wr_cls, bar_color, bar_pct = style_wr(wr)
                     entries.append({
                         "id": hid,
@@ -851,12 +853,13 @@ class ScorecardRenderer:
                         "picks": mc,
                         "picks_str": fmt_count(mc, pr=pr),
                         "wr": wr,
+                        "meta_score": meta_score,
                         "wr_cls": wr_cls,
                         "bar_pct": bar_pct,
                         "bar_color": bar_color,
                     })
 
-                top5 = sorted(entries, key=lambda e: (e["wr"], e["picks"]), reverse=True)[:5]
+                top5 = sorted(entries, key=lambda e: (e["meta_score"], e["picks"]), reverse=True)[:5]
                 all_pos_entries.extend(top5)
                 positions_ctx.append({
                     **pm,
@@ -872,7 +875,7 @@ class ScorecardRenderer:
                     "picks_str": fmt_count(mc),
                     "wr": wr,
                 })
-            mvp_hero = max(all_pos_entries, key=lambda x: (x["wr"], x["picks"])) if all_pos_entries else None
+            mvp_hero = max(all_pos_entries, key=lambda x: (x["meta_score"], x["picks"])) if all_pos_entries else None
 
         else:
             # OpenDota Fallback (also used for Pro Scene)
@@ -883,6 +886,11 @@ class ScorecardRenderer:
 
             if rank["key"] == "immortal" and not any(int(h.get("8_pick") or 0) >= 100 for h in hero_stats):
                 pick_key, win_key, rank["name"] = "7_pick", "7_win", "DIVINE+"
+
+            eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) >= min_picks]
+            if len(eligible) < 25:
+                eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) > 0]
+            total_od_picks = sum(int(h.get(pick_key) or 0) for h in eligible)
 
             def build_od_entry(h: Dict[str, Any]) -> Dict[str, Any]:
                 picks = int(h.get(pick_key) or 0)
@@ -898,17 +906,14 @@ class ScorecardRenderer:
                     "picks": picks,
                     "picks_str": fmt_count(picks, bans=bans),
                     "wr": wr,
+                    "meta_score": compute_meta_score(wins, picks, total_od_picks),
                     "wr_cls": wr_cls,
                     "bar_pct": bar_pct,
                     "bar_color": bar_color,
                 }
 
-            eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) >= min_picks]
-            if len(eligible) < 25:
-                eligible = [h for h in hero_stats if int(h.get(pick_key) or 0) > 0]
-
             all_entries = [build_od_entry(h) for h in eligible]
-            mvp_hero = max(all_entries, key=lambda x: (x["wr"], x["picks"])) if all_entries else None
+            mvp_hero = max(all_entries, key=lambda x: (x["meta_score"], x["picks"])) if all_entries else None
             most_picked = sorted(all_entries, key=lambda x: x["picks"], reverse=True)[:5]
 
             for pm in POSITIONS_META:
@@ -916,7 +921,7 @@ class ScorecardRenderer:
                 pos_heroes = [h for h in eligible if get_hero_positions(h)[0] == pos_num]
                 pos_entries = sorted(
                     [build_od_entry(h) for h in pos_heroes],
-                    key=lambda x: (x["wr"], x["picks"]),
+                    key=lambda x: (x["meta_score"], x["picks"]),
                     reverse=True,
                 )[:5]
                 positions_ctx.append({

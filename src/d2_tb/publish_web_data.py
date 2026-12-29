@@ -12,6 +12,7 @@ from d2_tb.rendering.meta_roles import (
     POSITIONS_META,
     RANK_BRACKETS,
     ORDERED_PUB_RANKS,
+    compute_meta_score,
     get_hero_positions,
 )
 
@@ -158,7 +159,7 @@ async def build_web_data() -> None:
                             c = hero_totals.setdefault(hid, [0, 0])
                             c[0] += int(x.get("matchCount") or 0)
                             c[1] += int(x.get("winCount") or 0)
-                    min_mc = max(150, int(total_pos * 0.004))
+                    min_mc = max(200, int(total_pos * 0.01))
                     filt = [x for x in rows if int(x.get("matchCount") or 0) >= min_mc]
                     if len(filt) < 5:
                         filt = [x for x in rows if int(x.get("matchCount") or 0) >= 30]
@@ -177,8 +178,9 @@ async def build_web_data() -> None:
                             "picks": mc,
                             "pr": pr,
                             "wr": wr,
+                            "score": round(compute_meta_score(wc, mc, total_pos), 3),
                         })
-                    top5 = sorted(entries, key=lambda e: (e["wr"], e["picks"]), reverse=True)[:5]
+                    top5 = sorted(entries, key=lambda e: (e["score"], e["picks"]), reverse=True)[:5]
                     all_pos.extend(top5)
                     positions_out.append({**pm, "heroes": top5})
 
@@ -191,7 +193,7 @@ async def build_web_data() -> None:
                         "picks": mc,
                         "wr": round((wc / max(mc, 1)) * 100, 1),
                     })
-                mvp = max(all_pos, key=lambda x: (x["wr"], x["picks"])) if all_pos else None
+                mvp = max(all_pos, key=lambda x: (x["score"], x["picks"])) if all_pos else None
             else:
                 source = "OpenDota Live Patch Statistics"
                 pk, wk, mp = rinfo["pick_key"], rinfo["win_key"], rinfo["min_picks"]
@@ -200,6 +202,7 @@ async def build_web_data() -> None:
                 elig = [h for h in (hero_stats or []) if int(h.get(pk) or 0) >= mp]
                 if len(elig) < 25:
                     elig = [h for h in (hero_stats or []) if int(h.get(pk) or 0) > 0]
+                total_od = sum(int(h.get(pk) or 0) for h in elig)
 
                 def mk(h: Dict[str, Any]) -> Dict[str, Any]:
                     hid = int(h.get("id") or 0)
@@ -213,14 +216,15 @@ async def build_web_data() -> None:
                         "picks": p,
                         "bans": int(h.get("pro_ban") or 0),
                         "wr": round((w / max(p, 1)) * 100, 1),
+                        "score": round(compute_meta_score(w, p, total_od), 3),
                     }
 
                 all_e = [mk(h) for h in elig]
-                mvp = max(all_e, key=lambda x: (x["wr"], x["picks"])) if all_e else None
+                mvp = max(all_e, key=lambda x: (x["score"], x["picks"])) if all_e else None
                 most_picked = sorted(all_e, key=lambda x: x["picks"], reverse=True)[:5]
                 for pm in POSITIONS_META:
                     ph = [mk(h) for h in elig if get_hero_positions(h)[0] == pm["pos"]]
-                    top5 = sorted(ph, key=lambda e: (e["wr"], e["picks"]), reverse=True)[:5]
+                    top5 = sorted(ph, key=lambda e: (e["score"], e["picks"]), reverse=True)[:5]
                     positions_out.append({**pm, "heroes": top5})
 
             ranks_out[rkey] = {

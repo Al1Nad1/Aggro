@@ -201,6 +201,21 @@ RANK_BRACKETS: Dict[str, Dict[str, Any]] = {
 ORDERED_PUB_RANKS = ["herald", "guardian", "crusader", "archon", "legend", "ancient", "divine", "immortal"]
 
 
+def compute_meta_score(wins: int, picks: int, total_pool_picks: int) -> float:
+    """
+    Bayesian-smoothed win rate (Meta Score) balancing Win Rate + Matches Played.
+    Pulls low-sample cheese picks toward 50% while rewarding high-volume winners
+    (e.g. 55.7% WR over 6,000 games ranks above 59% WR over 400 games).
+    """
+    if picks <= 0:
+        return 0.0
+    prior_m = max(1500.0, total_pool_picks * 0.03)
+    # For small Pro Scene pools, scale prior down proportionally
+    if total_pool_picks < 5000:
+        prior_m = max(25.0, total_pool_picks * 0.05)
+    return ((wins + prior_m * 0.5) / (picks + prior_m)) * 100.0
+
+
 def get_hero_positions(hero: Dict[str, Any]) -> List[int]:
     """Returns canonical positions [1..5] for a hero, falling back to OpenDota role tags."""
     hid = int(hero.get("id") or 0)
