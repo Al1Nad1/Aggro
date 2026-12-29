@@ -15,6 +15,7 @@ from d2_tb.rendering.meta_roles import (
     compute_meta_score,
     get_hero_positions,
 )
+from d2_tb.rendering.hero_builds import analyze_hero_build
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -22,18 +23,22 @@ DOCS_DATA_DIR = PROJECT_ROOT / "docs" / "data"
 CDN_BASE = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images"
 
 
-def _fetch_item_constants() -> Dict[str, Any]:
-    """Fetches item ID -> key mapping for browser icon rendering."""
+def _fetch_item_constants() -> tuple[Dict[str, str], Dict[str, List[str]]]:
+    """Fetches item ID -> key mapping and item key -> recipe components from OpenDota."""
     id_to_key: Dict[str, str] = {}
+    key_to_components: Dict[str, List[str]] = {}
     try:
         r = requests.get("https://api.opendota.com/api/constants/items", timeout=20, verify=False)
         if r.status_code == 200:
             for key, data in r.json().items():
                 if data and "id" in data:
                     id_to_key[str(data["id"])] = key
+                    comps = data.get("components")
+                    if isinstance(comps, list) and comps:
+                        key_to_components[key] = [str(c) for c in comps if c]
     except Exception as e:
         logger.warning(f"[WebData] Failed to fetch item constants: {e}")
-    return id_to_key
+    return id_to_key, key_to_components
 
 
 async def build_web_data() -> None:
@@ -71,7 +76,7 @@ async def build_web_data() -> None:
                     "short": short,
                     "img": f"{CDN_BASE}/dota_react/heroes/{short}.png",
                 }
-        items_dict = _fetch_item_constants()
+        items_dict, item_components = _fetch_item_constants()
 
         constants_payload = {
             "updated_at": int(time.time()),
@@ -316,9 +321,99 @@ async def build_web_data() -> None:
         (DOCS_DATA_DIR / "meta.json").write_text(
             json.dumps(meta_payload, separators=(",", ":")), encoding="utf-8"
         )
+
+        # 4. Deep Hero Builds (Levels, Talents, Items) for ALL meta heroes across all 9 ranks
+        builds_count = 0
+        if st.enabled:
+            hero_pos_pairs: set[tuple[int, int]] = set()
+            hero_stats_by_id = {int(h.get("id") or 0): h for h in (hero_stats or []) if h.get("id")}
+            for rdata in ranks_out.values():
+                for pcol in rdata.get("positions") or []:
+                    pnum = int(pcol["pos"])
+                    for h in pcol.get("heroes") or []:
+                        if h.get("id"):
+                            hero_pos_pairs.add((int(h["id"]), pnum))
+                for mp in rdata.get("most_picked") or []:
+                    hid = int(mp.get("id") or 0)
+                    if hid and not any(x[0] == hid for x in hero_pos_pairs):
+                        # Pick hero's most-played position from STRATZ Immortal/Divine or OpenDota fallback
+                        best_p = None
+                        for rk_try in ("immortal", "divine", "legend", "archon"):
+                            sd = stratz_by_rank.get(rk_try)
+                            if sd:
+                                best_mc = 0
+                                for pn in (1, 2, 3, 4, 5):
+                                    for row in sd.get(pn) or []:
+                                        if int(row.get("heroId") or 0) == hid and int(row.get("matchCount") or 0) > best_mc:
+                                            best_mc = int(row.get("matchCount") or 0)
+                                            best_p = pn
+                                if best_p:
+                                    break
+                        if not best_p:
+                            hrow = hero_stats_by_id.get(hid)
+                            best_p = get_hero_positions(hrow)[0] if hrow else 1
+                        hero_pos_pairs.add((hid, best_p))
+
+            sorted_pairs = sorted(hero_pos_pairs)
+            logger.info(f"[WebData] Fetching STRATZ Levels/Talents/Items for {len(sorted_pairs)} meta (hero, pos) builds...")
+            build_consts, raw_div_imm = await asyncio.gather(
+                st.get_build_constants(),
+                st.get_hero_builds_batch(sorted_pairs, bracket_basic="DIVINE_IMMORTAL"),
+            )
+
+            if build_consts:
+                # Fallback to ALL brackets for any niche (hero, pos) with sparse Divine/Immortal games
+                low_sample_pairs = []
+                for pair in sorted_pairs:
+                    raw = raw_div_imm.get(pair) or {}
+                    max_mc = max((int(r.get("matchCount") or 0) for r in (raw.get("minLvl") or [])), default=0)
+                    if max_mc < 60:
+                        low_sample_pairs.append(pair)
+
+                raw_all = {}
+                if low_sample_pairs:
+                    logger.info(f"[WebData] Fetching ALL-bracket fallback for {len(low_sample_pairs)} niche builds...")
+                    raw_all = await st.get_hero_builds_batch(low_sample_pairs, bracket_basic="ALL")
+
+                builds_out: Dict[str, Any] = {}
+                hero_positions_map: Dict[str, List[int]] = {}
+                for hid, pos in sorted_pairs:
+                    hconst = build_consts["heroes"].get(hid)
+                    if not hconst:
+                        continue
+                    use_all = (hid, pos) in raw_all and bool(raw_all[(hid, pos)].get("minLvl"))
+                    raw = raw_all[(hid, pos)] if use_all else (raw_div_imm.get((hid, pos)) or {})
+                    blabel = "All Ranked (Patch Live)" if use_all else "Divine / Immortal"
+                    analyzed = analyze_hero_build(
+                        hero_const=hconst,
+                        pos=pos,
+                        raw_stats=raw,
+                        ability_map=build_consts["abilities"],
+                        stratz_items=build_consts["items"],
+                        od_item_components=item_components,
+                        bracket_label=blabel,
+                    )
+                    if analyzed["skills"]["abilities"] or analyzed["items"]["core"]:
+                        builds_out[f"{hid}_{pos}"] = analyzed
+                        hero_positions_map.setdefault(str(hid), []).append(pos)
+
+                for hid_str in hero_positions_map:
+                    hero_positions_map[hid_str].sort()
+
+                builds_payload = {
+                    "updated_at": int(time.time()),
+                    "hero_positions": hero_positions_map,
+                    "builds": builds_out,
+                }
+                (DOCS_DATA_DIR / "builds.json").write_text(
+                    json.dumps(builds_payload, separators=(",", ":")), encoding="utf-8"
+                )
+                builds_count = len(builds_out)
+
         logger.info(
             f"[WebData] Published constants.json, pro_feed.json ({len(tournament_groups)} Tier 1 events, "
-            f"{len(all_t1_matches) + len(recent_live)} matches), and meta.json ({len(ranks_out)} ranks)."
+            f"{len(all_t1_matches) + len(recent_live)} matches), meta.json ({len(ranks_out)} ranks), "
+            f"and builds.json ({builds_count} hero builds)."
         )
     finally:
         await od.close()

@@ -56,6 +56,7 @@ async def run_bot() -> None:
     application.add_handler(CommandHandler("profile", handlers.player_profile))
     application.add_handler(CommandHandler("player", handlers.player_profile))
     application.add_handler(CommandHandler("meta", handlers.patch_meta))
+    application.add_handler(CommandHandler("build", handlers.hero_build))
 
     # Bilingual ReplyKeyboard & Inline Filter callbacks
     application.add_handler(CallbackQueryHandler(handlers.handle_callback))

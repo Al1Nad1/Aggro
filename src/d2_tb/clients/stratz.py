@@ -25,6 +25,7 @@ class StratzClient:
         self.token = (token if token is not None else Config.STRATZ_API_TOKEN) or ""
         self._session: Optional[aiohttp.ClientSession] = None
         self._cache: Dict[str, tuple[float, Dict[int, List[Dict[str, Any]]]]] = {}
+        self._constants_cache: Optional[tuple[float, Dict[str, Any]]] = None
 
     @property
     def enabled(self) -> bool:
@@ -100,3 +101,110 @@ class StratzClient:
         except Exception as e:
             logger.warning(f"STRATZ request error ({rank_key}): {e}")
         return None
+
+    async def get_build_constants(self) -> Optional[Dict[str, Any]]:
+        """Fetches STRATZ hero abilities, talent trees, ability names, and item metadata in 1 request."""
+        if not self.enabled:
+            return None
+        now = time.time()
+        if self._constants_cache and (now - self._constants_cache[0]) < 3600 * 6:
+            return self._constants_cache[1]
+
+        query = """
+        {
+          constants {
+            heroes {
+              id displayName
+              abilities { slot abilityId ability { id name isTalent language { displayName } } }
+              talents { slot abilityId }
+            }
+            abilities { id name isTalent language { displayName } }
+            items { id name displayName shortName stat { cost isRecipe } }
+          }
+        }
+        """
+        try:
+            session = await self._get_session()
+            timeout = aiohttp.ClientTimeout(total=25)
+            async with session.post(self.ENDPOINT, json={"query": query}, timeout=timeout) as resp:
+                if resp.status != 200:
+                    logger.warning(f"STRATZ constants returned HTTP {resp.status}")
+                    return None
+                payload = await resp.json()
+                c = (payload.get("data") or {}).get("constants") or {}
+                if c.get("heroes"):
+                    parsed = {
+                        "heroes": {int(h["id"]): h for h in c.get("heroes") or []},
+                        "abilities": {int(a["id"]): a for a in c.get("abilities") or []},
+                        "items": {int(i["id"]): i for i in c.get("items") or []},
+                    }
+                    self._constants_cache = (now, parsed)
+                    return parsed
+        except Exception as e:
+            logger.warning(f"STRATZ constants request error: {e}")
+        return None
+
+    async def get_hero_builds_batch(
+        self,
+        pairs: List[tuple[int, int]],
+        bracket_basic: str = "DIVINE_IMMORTAL",
+        chunk_size: int = 5,
+    ) -> Dict[tuple[int, int], Dict[str, Any]]:
+        """
+        Fetches skill build (abilityMinLevel, abilityMaxLevel), talents, and item builds
+        (starting, boots, full) for a list of (hero_id, pos) pairs using batched GraphQL aliases.
+        """
+        if not self.enabled or not pairs:
+            return {}
+
+        import asyncio
+
+        results: Dict[tuple[int, int], Dict[str, Any]] = {}
+        sem = asyncio.Semaphore(3)
+        chunks = [pairs[i : i + chunk_size] for i in range(0, len(pairs), chunk_size)]
+
+        async def _fetch_chunk(chunk: List[tuple[int, int]]) -> None:
+            parts: List[str] = []
+            for idx, (hid, pos) in enumerate(chunk):
+                pos_enum = f"POSITION_{pos}"
+                b_arg = f"bracketBasicIds: [{bracket_basic}], " if bracket_basic != "ALL" else ""
+                parts.append(
+                    f"h{idx}_min: abilityMinLevel(heroId: {hid}, {b_arg}positionIds: [{pos_enum}]) {{ abilityId level matchCount winCount }}\n"
+                    f"h{idx}_max: abilityMaxLevel(heroId: {hid}, {b_arg}positionIds: [{pos_enum}]) {{ abilityId level matchCount winCount }}\n"
+                    f"h{idx}_tal: talent(heroId: {hid}, {b_arg}positionIds: [{pos_enum}]) {{ abilityId matchCount winCount }}\n"
+                    f"h{idx}_start: itemStartingPurchase(heroId: {hid}, {b_arg}positionIds: [{pos_enum}]) {{ itemId instance matchCount winCount }}\n"
+                    f"h{idx}_boots: itemBootPurchase(heroId: {hid}, {b_arg}positionIds: [{pos_enum}]) {{ itemId time matchCount winCount }}\n"
+                    f"h{idx}_full: itemFullPurchase(heroId: {hid}, {b_arg}positionIds: [{pos_enum}], matchLimit: 0) {{ itemId time matchCount winCount }}"
+                )
+            query = "{\n  heroStats {\n" + "\n".join(parts) + "\n  }\n}"
+
+            async with sem:
+                for attempt in range(2):
+                    try:
+                        session = await self._get_session()
+                        timeout = aiohttp.ClientTimeout(total=30)
+                        async with session.post(self.ENDPOINT, json={"query": query}, timeout=timeout) as resp:
+                            if resp.status == 429 and attempt == 0:
+                                await asyncio.sleep(1.5)
+                                continue
+                            if resp.status != 200:
+                                logger.warning(f"STRATZ builds batch HTTP {resp.status}")
+                                return
+                            payload = await resp.json()
+                            hs = (payload.get("data") or {}).get("heroStats") or {}
+                            for idx, (hid, pos) in enumerate(chunk):
+                                results[(hid, pos)] = {
+                                    "minLvl": hs.get(f"h{idx}_min") or [],
+                                    "maxLvl": hs.get(f"h{idx}_max") or [],
+                                    "tal": hs.get(f"h{idx}_tal") or [],
+                                    "start": hs.get(f"h{idx}_start") or [],
+                                    "boots": hs.get(f"h{idx}_boots") or [],
+                                    "full": hs.get(f"h{idx}_full") or [],
+                                }
+                            return
+                    except Exception as e:
+                        logger.warning(f"STRATZ builds batch error (attempt {attempt+1}): {e}")
+                        await asyncio.sleep(0.5)
+
+        await asyncio.gather(*(_fetch_chunk(c) for c in chunks))
+        return results

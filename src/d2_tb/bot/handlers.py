@@ -372,6 +372,119 @@ class BotHandlers:
             reply_markup=build_meta_ranks_inline_keyboard(lang),
         )
 
+    async def hero_build(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Shows live STRATZ Levels, Talents & Items for any hero: /build <hero> [1-5]."""
+        import json
+        from d2_tb.config import PROJECT_ROOT
+        from d2_tb.rendering.hero_builds import analyze_hero_build
+
+        chat_id = update.effective_message.chat_id
+        args = context.args or []
+        if not args:
+            await update.message.reply_text(
+                "⚔️ Usage: <code>/build sven</code> or <code>/build earthshaker 4</code>\n"
+                "Shows live STRATZ <b>Levels, Talents &amp; Items</b>.",
+                parse_mode="HTML",
+            )
+            return
+
+        pos_arg = None
+        if len(args) >= 2 and args[-1] in ("1", "2", "3", "4", "5"):
+            pos_arg = int(args[-1])
+            hero_query = " ".join(args[:-1]).strip().lower()
+        else:
+            hero_query = " ".join(args).strip().lower()
+
+        consts_path = PROJECT_ROOT / "docs" / "data" / "constants.json"
+        builds_path = PROJECT_ROOT / "docs" / "data" / "builds.json"
+        hero_id = None
+        hero_name = None
+
+        if consts_path.exists():
+            heroes_map = json.loads(consts_path.read_text(encoding="utf-8")).get("heroes", {})
+            for hid_s, hm in heroes_map.items():
+                nm = (hm.get("name") or "").lower()
+                sh = (hm.get("short") or "").lower()
+                if nm == hero_query or sh == hero_query:
+                    hero_id, hero_name = int(hid_s), hm.get("name")
+                    break
+            if not hero_id:
+                for hid_s, hm in heroes_map.items():
+                    nm = (hm.get("name") or "").lower()
+                    sh = (hm.get("short") or "").lower()
+                    if hero_query in nm or hero_query in sh:
+                        hero_id, hero_name = int(hid_s), hm.get("name")
+                        break
+
+        if not hero_id:
+            await update.message.reply_text(
+                f"❌ Hero <b>{html.escape(hero_query)}</b> not found. Try e.g. <code>/build sven</code>.",
+                parse_mode="HTML",
+            )
+            return
+
+        build_data = None
+        if builds_path.exists():
+            bjson = json.loads(builds_path.read_text(encoding="utf-8"))
+            avail = bjson.get("hero_positions", {}).get(str(hero_id), [])
+            chosen_p = pos_arg if (pos_arg and f"{hero_id}_{pos_arg}" in bjson.get("builds", {})) else (avail[0] if avail else None)
+            if chosen_p and f"{hero_id}_{chosen_p}" in bjson.get("builds", {}):
+                build_data = bjson["builds"][f"{hero_id}_{chosen_p}"]
+
+        if not build_data and self.stratz and self.stratz.enabled:
+            await update.message.reply_text(f"🔍 Fetching live STRATZ build for <b>{html.escape(hero_name)}</b>...", parse_mode="HTML")
+            p_req = pos_arg or 1
+            bconsts = await self.stratz.get_build_constants()
+            raw_map = await self.stratz.get_hero_builds_batch([(hero_id, p_req)], bracket_basic="DIVINE_IMMORTAL")
+            if bconsts and hero_id in bconsts["heroes"]:
+                build_data = analyze_hero_build(
+                    hero_const=bconsts["heroes"][hero_id],
+                    pos=p_req,
+                    raw_stats=raw_map.get((hero_id, p_req)) or {},
+                    ability_map=bconsts["abilities"],
+                    stratz_items=bconsts["items"],
+                    od_item_components={},
+                )
+
+        if not build_data:
+            await update.message.reply_text(f"❌ Could not load build for <b>{html.escape(hero_name)}</b>.", parse_mode="HTML")
+            return
+
+        sk = build_data.get("skills") or {}
+        max_str = " → ".join(f"<b>{html.escape(m['key'])}</b> ({html.escape(m['name'])})" for m in (sk.get("max_order") or []))
+        lvl_str = " ".join(f"<code>{x['lvl']}:{x['key']}</code>" for x in (sk.get("levels") or [])[:16])
+
+        tal_lines = []
+        for t_row in reversed(build_data.get("talents") or []):
+            win_side = t_row["left"] if t_row["left"].get("rec") else t_row["right"]
+            tal_lines.append(
+                f"• <b>Lv {t_row['level']}:</b> {html.escape(win_side['name'])} "
+                f"(<i>{win_side['pr']}% pick · {win_side['wr']}% WR</i>)"
+            )
+
+        it = build_data.get("items") or {}
+        start_str = ", ".join(html.escape(x["name"]) for x in (it.get("starting") or []))
+        boots_str = " / ".join(f"{html.escape(x['name'])} ({x['avg_min']}m)" for x in (it.get("boots") or []))
+        core_str = " → ".join(f"<b>{html.escape(x['name'])}</b> ({x['avg_min']}m, {x['wr']}%)" for x in (it.get("core") or []))
+        late_str = ", ".join(f"{html.escape(x['name'])} ({x['wr']}%)" for x in (it.get("late") or []))
+
+        msg = (
+            f"⚔️ <b>{html.escape(hero_name)} — POS {build_data['pos']}</b> "
+            f"(<i>STRATZ {html.escape(build_data.get('bracket', ''))} · {build_data.get('sample_matches', 0):,} games</i>)\n\n"
+            f"⚡ <b>1. LEVELS</b>\n"
+            f"Max First: {max_str}\n"
+            f"Order: {lvl_str}\n\n"
+            f"🌟 <b>2. TALENTS</b>\n"
+            + ("\n".join(tal_lines) if tal_lines else "—")
+            + "\n\n"
+            f"🎒 <b>3. ITEMS</b>\n"
+            f"• <b>Start:</b> {start_str or '—'}\n"
+            f"• <b>Boots:</b> {boots_str or '—'}\n"
+            f"• <b>Core:</b> {core_str or '—'}\n"
+            + (f"• <b>Late:</b> {late_str}\n" if late_str else "")
+        )
+        await update.message.reply_text(msg, parse_mode="HTML")
+
     async def handle_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         query = update.callback_query
         await query.answer()

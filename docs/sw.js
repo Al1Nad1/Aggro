@@ -1,4 +1,4 @@
-const CACHE_NAME = "d2mt-shell-v5";
+const CACHE_NAME = "d2mt-shell-v6";
 const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {

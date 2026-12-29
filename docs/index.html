@@ -47,6 +47,7 @@
           <h1 data-i18n="meta_title">Per-Rank Meta — Top 5 By Position</h1>
           <p class="muted" id="metaUpdated">Loading live STRATZ &amp; OpenDota data...</p>
         </div>
+        <div class="meta-hint-pill" data-i18n="meta_click_hint">👆 Click any hero for Levels, Talents &amp; Items</div>
       </div>
 
       <div id="rankSelector" class="rank-pills"></div>
@@ -109,6 +110,27 @@
     <button class="m-nav-btn" data-tab="profile"><span>👤</span><small data-i18n="tab_profile">Profile</small></button>
     <button class="m-nav-btn" data-tab="analyze"><span>🔎</span><small data-i18n="tab_analyze">Analyze</small></button>
   </nav>
+
+  <!-- HERO BUILD MODAL (LEVELS, TALENTS, ITEMS) -->
+  <div id="heroBuildModal" class="hb-modal hidden" role="dialog" aria-modal="true" aria-labelledby="hbHeroName">
+    <div class="hb-backdrop" id="hbBackdrop"></div>
+    <div class="hb-dialog">
+      <div class="hb-head">
+        <div class="hb-hero-meta">
+          <img id="hbHeroImg" class="hb-hero-img" src="" alt="" />
+          <div>
+            <div class="hb-hero-title-row">
+              <h2 id="hbHeroName">Hero Build</h2>
+              <span id="hbSampleBadge" class="hb-sample-badge"></span>
+            </div>
+            <div id="hbPosPills" class="hb-pos-pills"></div>
+          </div>
+        </div>
+        <button id="hbCloseBtn" class="hb-close-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="hbBody" class="hb-body"></div>
+    </div>
+  </div>
 
   <script src="./app.js"></script>
 </body>

@@ -19,6 +19,16 @@ const I18N = {
     most_picked: "Most Picked",
     top_hero: "#1 Bracket Hero",
     loading: "Loading live data...",
+    meta_click_hint: "👆 Click any hero for Levels, Talents & Items",
+    hb_levels: "1. Skill Build (Levels 1–16)",
+    hb_max_first: "Max Priority",
+    hb_talents: "2. Talent Tree",
+    hb_items: "3. Suggested Items",
+    hb_starting: "Starting Kit",
+    hb_boots_early: "Boots & Early",
+    hb_core: "Core Progression",
+    hb_late: "Late / Situational",
+    hb_rec: "★ Best",
   },
   fa: {
     tagline: "مسابقات پرو • متای STRATZ • آنالیز بازی",
@@ -40,6 +50,16 @@ const I18N = {
     most_picked: "پراستفاده‌ترین‌ها",
     top_hero: "هیروی شماره ۱ رنک",
     loading: "در حال دریافت داده‌های زنده...",
+    meta_click_hint: "👆 روی هر هیرو کلیک کنید: لول‌ها، تلنت‌ها و آیتم‌ها",
+    hb_levels: "۱. ترتیب گرفتن لول‌ها (لول ۱ تا ۱۶)",
+    hb_max_first: "اولویت مکس کردن",
+    hb_talents: "۲. درخت تلنت‌ها",
+    hb_items: "۳. آیتم‌های پیشنهادی",
+    hb_starting: "آیتم‌های شروع",
+    hb_boots_early: "بوت و اوایل بازی",
+    hb_core: "آیتم‌های اصلی (Core)",
+    hb_late: "آیتم‌های آخر بازی (Late)",
+    hb_rec: "★ پیشنهادی",
   },
 };
 
@@ -48,7 +68,10 @@ const STATE = {
   constants: null,
   meta: null,
   proFeed: null,
+  builds: null,
   selectedRank: "immortal",
+  activeBuildHero: null,
+  activeBuildPos: null,
   deferredPrompt: null,
 };
 
@@ -103,6 +126,9 @@ function applyLang() {
     if (dict[k]) el.placeholder = dict[k];
   });
   if (STATE.meta) renderMetaRank(STATE.selectedRank);
+  if (STATE.activeBuildHero && !document.getElementById("heroBuildModal")?.classList.contains("hidden")) {
+    renderHeroBuildModal(STATE.activeBuildHero, STATE.activeBuildPos);
+  }
 }
 
 function switchTab(tab) {
@@ -145,7 +171,7 @@ function renderMetaRank(rankKey) {
   const dict = I18N[STATE.lang] || I18N.en;
 
   const mvpHtml = r.mvp
-    ? `<div class="mvp-banner">
+    ? `<div class="mvp-banner hero-clickable" data-hid="${r.mvp.id}" data-pos="">
         <div class="mvp-left">
           <img class="rank-medal-lg" src="./assets/ranks/${rankKey}.png" alt="${esc(r.name)}" style="border:none;width:52px;height:52px;object-fit:contain"/>
           <img src="${esc(r.mvp.img)}" alt="${esc(r.mvp.name)}" />
@@ -175,7 +201,7 @@ function renderMetaRank(rankKey) {
           <span class="pos-title">${esc(col.title)}</span>
           <span>${col.icon}</span>
         </div>
-        ${top1 ? `<div class="top1-card">
+        ${top1 ? `<div class="top1-card hero-clickable" data-hid="${top1.id}" data-pos="${col.pos}">
           <img src="${esc(top1.img)}" alt="${esc(top1.name)}" />
           <div class="top1-ov">
             <div class="top1-top"><span class="crown-tag">👑 #1</span><span class="wr-tag">${top1.wr}%</span></div>
@@ -183,7 +209,7 @@ function renderMetaRank(rankKey) {
           </div>
         </div>` : ""}
         ${rest.map((h, i) => `
-          <div class="hero-row">
+          <div class="hero-row hero-clickable" data-hid="${h.id}" data-pos="${col.pos}">
             <div class="hr-main">
               <div class="hr-rank">#${i + 2}</div>
               <img src="${esc(h.img)}" alt="${esc(h.name)}" />
@@ -203,7 +229,7 @@ function renderMetaRank(rankKey) {
     <div class="mp-label">🔥 ${dict.most_picked} (${esc(r.name)})</div>
     <div class="mp-chips">
       ${(r.most_picked || []).map((mp) => `
-        <div class="mp-chip">
+        <div class="mp-chip hero-clickable" data-hid="${mp.id}" data-pos="">
           <img src="${esc(mp.img)}" alt="${esc(mp.name)}" />
           <div>
             <div style="font-size:11.5px;font-weight:800">${esc(mp.name)}</div>
@@ -211,6 +237,201 @@ function renderMetaRank(rankKey) {
           </div>
         </div>`).join("")}
     </div>`;
+
+  // Wire click handler on every hero card in Patch Meta
+  document.querySelectorAll("#tab-meta .hero-clickable").forEach((card) => {
+    card.addEventListener("click", () => {
+      const hid = Number(card.dataset.hid);
+      const pos = card.dataset.pos ? Number(card.dataset.pos) : null;
+      if (hid) openHeroBuildModal(hid, pos);
+    });
+  });
+}
+
+/* ================= HERO BUILD MODAL (LEVELS, TALENTS, ITEMS) ================= */
+
+const POS_NAMES = { 1: "POS 1 Carry", 2: "POS 2 Mid", 3: "POS 3 Offlane", 4: "POS 4 Soft Supp", 5: "POS 5 Hard Supp" };
+
+function closeHeroBuildModal() {
+  document.getElementById("heroBuildModal")?.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+function openHeroBuildModal(heroId, preferredPos = null) {
+  const modal = document.getElementById("heroBuildModal");
+  if (!modal) return;
+  const availPositions = STATE.builds?.hero_positions?.[String(heroId)] || [];
+  let chosenPos = preferredPos;
+  if (!chosenPos || !STATE.builds?.builds?.[`${heroId}_${chosenPos}`]) {
+    chosenPos = availPositions[0] || preferredPos || 1;
+  }
+  STATE.activeBuildHero = heroId;
+  STATE.activeBuildPos = chosenPos;
+  renderHeroBuildModal(heroId, chosenPos);
+  modal.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+
+function renderHeroBuildModal(heroId, pos) {
+  const dict = I18N[STATE.lang] || I18N.en;
+  const hInfo = heroInfo(heroId);
+  const availPositions = STATE.builds?.hero_positions?.[String(heroId)] || [pos];
+  const build = STATE.builds?.builds?.[`${heroId}_${pos}`];
+
+  document.getElementById("hbHeroImg").src = hInfo.img || "";
+  document.getElementById("hbHeroImg").alt = hInfo.name;
+  document.getElementById("hbHeroName").textContent = hInfo.name;
+  document.getElementById("hbSampleBadge").textContent = build
+    ? `STRATZ ${build.bracket} • ${fmtK(build.sample_matches)} games`
+    : "Live STRATZ Build";
+
+  const pillsEl = document.getElementById("hbPosPills");
+  pillsEl.innerHTML = availPositions
+    .map((p) => `<button class="hb-pos-btn ${p === pos ? "active" : ""}" data-p="${p}">${POS_NAMES[p] || `POS ${p}`}</button>`)
+    .join("");
+  pillsEl.querySelectorAll(".hb-pos-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextPos = Number(btn.dataset.p);
+      STATE.activeBuildPos = nextPos;
+      renderHeroBuildModal(heroId, nextPos);
+    });
+  });
+
+  const bodyEl = document.getElementById("hbBody");
+  if (!build) {
+    bodyEl.innerHTML = `<div class="loading">Build data is refreshing on the next hourly sync.</div>`;
+    return;
+  }
+
+  // 1. SKILL BUILD (LEVELS 1-16)
+  const sk = build.skills || {};
+  const abilities = sk.abilities || [];
+  const levels = sk.levels || [];
+  const maxOrder = sk.max_order || [];
+  const lvlByNum = {};
+  levels.forEach((x) => { lvlByNum[x.lvl] = x; });
+
+  const maxOrderHtml = maxOrder.length
+    ? `<div class="hb-max-order">
+        <span class="hb-max-lbl">${dict.hb_max_first}:</span>
+        ${maxOrder
+          .map((m, idx) => `${idx > 0 ? `<span class="hb-arrow">→</span>` : ""}<span class="hb-max-chip"><img src="${esc(m.img)}" alt="${esc(m.name)}" /><span class="hb-key-badge">${esc(m.key)}</span><span class="hb-max-name">${esc(m.name)}</span></span>`)
+          .join("")}
+      </div>`
+    : "";
+
+  const matrixHeaders = `<div></div>` + Array.from({ length: 16 }, (_, i) => {
+    const n = i + 1;
+    const isTal = lvlByNum[n]?.type === "talent";
+    return `<div class="hb-m-hdr ${isTal ? "tal" : ""}">${n}</div>`;
+  }).join("");
+
+  const matrixRows = abilities.map((ab) => {
+    const cells = Array.from({ length: 16 }, (_, i) => {
+      const n = i + 1;
+      const hit = lvlByNum[n] && lvlByNum[n].id === ab.id;
+      const cls = hit ? (ab.is_ult ? "hb-cell ult" : "hb-cell on") : "hb-cell";
+      return `<div class="${cls}">${hit ? n : ""}</div>`;
+    }).join("");
+    return `<div class="hb-m-skill"><img src="${esc(ab.img)}" alt="${esc(ab.name)}" /><span class="hb-key-badge">${esc(ab.key)}</span><span class="hb-m-sname" title="${esc(ab.name)}">${esc(ab.name)}</span></div>${cells}`;
+  }).join("");
+
+  const hasTalRow = levels.some((x) => x.type === "talent");
+  const talMatrixRow = hasTalRow
+    ? `<div class="hb-m-skill"><span class="hb-key-badge" style="background:#eab308">★</span><span class="hb-m-sname">Talent</span></div>` +
+      Array.from({ length: 16 }, (_, i) => {
+        const n = i + 1;
+        const hit = lvlByNum[n]?.type === "talent";
+        return `<div class="hb-cell ${hit ? "tal-on" : ""}">${hit ? `L${n}` : ""}</div>`;
+      }).join("")
+    : "";
+
+  const levelsSection = `
+    <div class="hb-sec">
+      <div class="hb-sec-head"><span>⚡ ${dict.hb_levels}</span></div>
+      ${maxOrderHtml}
+      <div class="hb-matrix-wrap">
+        <div class="hb-matrix">
+          ${matrixHeaders}
+          ${matrixRows}
+          ${talMatrixRow}
+        </div>
+      </div>
+    </div>`;
+
+  // 2. TALENT TREE (LV 25 / 20 / 15 / 10)
+  const talents = build.talents || [];
+  const wrClr = (w) => (w >= 54 ? "#4ade80" : w >= 50 ? "#fbbf24" : "#f87171");
+  const talentsSection = `
+    <div class="hb-sec">
+      <div class="hb-sec-head"><span>🌟 ${dict.hb_talents}</span></div>
+      <div class="hb-tal-tree">
+        ${talents.map((t) => `
+          <div class="hb-tal-row">
+            <div class="hb-tal-card left ${t.left.rec ? "rec" : ""}">
+              <div class="hb-tal-name">${esc(t.left.name)}</div>
+              <div class="hb-tal-stats">
+                ${t.left.rec ? `<span class="hb-tal-rec-tag">${dict.hb_rec}</span>` : ""}
+                <span>${t.left.pr}% pick</span>
+                <span style="color:${wrClr(t.left.wr)};font-weight:800">${t.left.wr}% WR</span>
+              </div>
+            </div>
+            <div class="hb-tal-lvl">${t.level}</div>
+            <div class="hb-tal-card right ${t.right.rec ? "rec" : ""}">
+              <div class="hb-tal-name">${esc(t.right.name)}</div>
+              <div class="hb-tal-stats">
+                <span style="color:${wrClr(t.right.wr)};font-weight:800">${t.right.wr}% WR</span>
+                <span>${t.right.pr}% pick</span>
+                ${t.right.rec ? `<span class="hb-tal-rec-tag">${dict.hb_rec}</span>` : ""}
+              </div>
+            </div>
+          </div>`).join("")}
+      </div>
+    </div>`;
+
+  // 3. ITEM BUILD (STARTING -> BOOTS & EARLY -> CORE -> LATE)
+  const it = build.items || {};
+  const renderItemCard = (item, cls = "", showMeta = true) => `
+    <div class="hb-item-card ${cls}">
+      <img src="${esc(item.img)}" alt="${esc(item.name)}" />
+      <div class="hb-item-info">
+        <div class="hb-item-name">${esc(item.name)}</div>
+        ${showMeta ? `<div class="hb-item-sub">
+          ${item.avg_min ? `<span class="hb-item-time">⏱ ${item.avg_min}m</span>` : ""}
+          ${item.wr ? `<span class="hb-item-wr" style="color:${wrClr(item.wr)}">${item.wr}% WR</span>` : ""}
+        </div>` : `<div class="hb-item-sub"><span>${item.cost ? `${item.cost}g` : ""}</span></div>`}
+      </div>
+    </div>`;
+
+  const startingHtml = (it.starting || []).length
+    ? `<div><div class="hb-item-group-title">${dict.hb_starting}</div><div class="hb-item-strip">${it.starting.map((x) => renderItemCard(x, "start", false)).join("")}</div></div>`
+    : "";
+
+  const bootsEarly = [...(it.boots || []), ...(it.early || [])];
+  const bootsEarlyHtml = bootsEarly.length
+    ? `<div><div class="hb-item-group-title">${dict.hb_boots_early}</div><div class="hb-item-strip">${bootsEarly.map((x) => renderItemCard(x, "", true)).join("")}</div></div>`
+    : "";
+
+  const coreHtml = (it.core || []).length
+    ? `<div><div class="hb-item-group-title">${dict.hb_core}</div><div class="hb-item-strip">${it.core.map((x, idx) => `${idx > 0 ? `<span class="hb-item-arrow">→</span>` : ""}${renderItemCard(x, "core", true)}`).join("")}</div></div>`
+    : "";
+
+  const lateHtml = (it.late || []).length
+    ? `<div><div class="hb-item-group-title">${dict.hb_late}</div><div class="hb-item-strip">${it.late.map((x) => renderItemCard(x, "", true)).join("")}</div></div>`
+    : "";
+
+  const itemsSection = `
+    <div class="hb-sec">
+      <div class="hb-sec-head"><span>🎒 ${dict.hb_items}</span></div>
+      <div class="hb-items-grid">
+        ${startingHtml}
+        ${bootsEarlyHtml}
+        ${coreHtml}
+        ${lateHtml}
+      </div>
+    </div>`;
+
+  bodyEl.innerHTML = levelsSection + talentsSection + itemsSection;
 }
 
 /* ================= PRO FEED TAB ================= */
@@ -890,18 +1111,25 @@ async function init() {
     e.preventDefault();
     analyzeMatch(document.getElementById("matchIdInput").value.trim());
   });
+  document.getElementById("hbCloseBtn")?.addEventListener("click", closeHeroBuildModal);
+  document.getElementById("hbBackdrop")?.addEventListener("click", closeHeroBuildModal);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeHeroBuildModal();
+  });
 
   applyLang();
 
   try {
-    const [constants, meta, proFeed] = await Promise.all([
+    const [constants, meta, proFeed, builds] = await Promise.all([
       fetch("./data/constants.json").then((r) => r.json()),
       fetch("./data/meta.json").then((r) => r.json()),
       fetch("./data/pro_feed.json").then((r) => r.json()),
+      fetch("./data/builds.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     STATE.constants = constants;
     STATE.meta = meta;
     STATE.proFeed = proFeed;
+    STATE.builds = builds;
 
     renderMetaTab();
     renderProFeed();
