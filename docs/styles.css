@@ -13,7 +13,7 @@
   --muted: #9ca3af;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body {
   min-height: 100%;
   background: radial-gradient(circle at 50% 0%, #1a202c 0%, #090b0f 65%);
@@ -21,6 +21,8 @@ html, body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Vazirmatn", "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  touch-action: manipulation;
 }
 .hidden { display: none !important; }
 
@@ -865,7 +867,7 @@ html, body {
 .hb-max-name { font-size: 12px; font-weight: 800; color: #f3f4f6; }
 .hb-arrow { color: var(--gold-dim); font-weight: 900; font-size: 14px; }
 
-.hb-matrix-wrap { overflow-x: auto; padding-bottom: 4px; direction: ltr; }
+.hb-matrix-wrap { overflow-x: auto; padding-bottom: 4px; direction: ltr; -webkit-overflow-scrolling: touch; }
 .hb-matrix {
   display: grid;
   grid-template-columns: 168px repeat(16, minmax(26px, 1fr));
@@ -887,6 +889,10 @@ html, body {
   gap: 7px;
   min-width: 0;
   padding-right: 6px;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #0b0e14;
 }
 .hb-m-skill img {
   width: 28px;
@@ -977,7 +983,8 @@ html, body {
 }
 .hb-tal-name { font-size: 12px; font-weight: 800; color: #cbd5e1; line-height: 1.25; }
 .hb-tal-card.rec .hb-tal-name { color: #fff; }
-.hb-tal-stats { font-size: 10.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.hb-tal-stats { font-size: 10.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.hb-tal-stats span { white-space: nowrap; }
 .hb-tal-card.left .hb-tal-stats { justify-content: flex-end; }
 .hb-tal-rec-tag {
   font-size: 9.5px;
@@ -987,6 +994,15 @@ html, body {
   border: 1px solid rgba(74, 222, 128, 0.45);
   padding: 1px 6px;
   border-radius: 4px;
+  white-space: nowrap;
+}
+.hb-swipe-hint {
+  display: none;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 /* 3. ITEMS BUILD */
@@ -1071,26 +1087,155 @@ html, body {
   .players-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
+  /* Native Mobile Shell & Safe Areas */
   .desktop-nav { display: none; }
   .mobile-nav { display: flex; }
-  .pos-grid { grid-template-columns: 1fr; }
-  .two-col, .draft-wrap, .p1-bottom, .obj-grid, .hl-grid, .lanes-3, .vision-top-grid { grid-template-columns: 1fr; }
-  .players-grid { grid-template-columns: 1fr; }
-  .bench-row-web { grid-template-columns: 120px repeat(2, 1fr) 44px; }
-  .timing-row { grid-template-columns: 1fr; }
-  .match-banner { grid-template-columns: 1fr; text-align: center; }
-  .mb-side, .mb-side.dire { justify-content: center; text-align: center; }
-  .wl-strip { grid-template-columns: repeat(10, 1fr); }
+  .topbar-inner { padding: 8px 12px; gap: 8px; }
+  .brand { gap: 8px; min-width: 0; }
+  .brand-logo { width: 32px; height: 32px; border-radius: 7px; flex-shrink: 0; }
+  .brand-title { font-size: 14px; letter-spacing: 0.8px; }
+  .brand-sub { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 185px; }
+  .pill-btn { padding: 6px 10px; font-size: 11.5px; white-space: nowrap; }
+
+  .container { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }
+  .section-head { gap: 8px; margin-bottom: 10px; }
+  .section-head h1 { font-size: 18px; line-height: 1.25; }
+  .muted { font-size: 11.5px; }
+  .meta-hint-pill { font-size: 11px; padding: 5px 10px; width: 100%; text-align: center; }
+
+  /* Prevent iOS Safari auto-zoom on input focus (requires >=16px) */
   .search-inline { width: 100%; }
-  .search-inline input { flex: 1; min-width: 0; }
-  .hb-modal { padding: 8px; }
-  .hb-dialog { max-height: 92vh; }
-  .hb-head { padding: 12px; }
-  .hb-hero-img { width: 64px; }
-  .hb-body { padding: 12px; }
-  .hb-tal-row { grid-template-columns: 1fr 34px 1fr; gap: 5px; }
-  .hb-tal-lvl { width: 32px; height: 32px; font-size: 11px; }
-  .hb-tal-card { padding: 6px 8px; }
-  .hb-tal-name { font-size: 11px; }
-  .hb-item-card { min-width: 124px; flex: 1 1 44%; }
+  .search-inline input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 11px; }
+  .action-btn { padding: 8px 14px; font-size: 13px; white-space: nowrap; }
+
+  /* Single-row horizontal swipe strips for pills (eliminates multi-row vertical bloat) */
+  .rank-pills,
+  .chips-wrap,
+  .match-subtabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+    margin-left: -12px;
+    margin-right: -12px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .rank-pills::-webkit-scrollbar,
+  .chips-wrap::-webkit-scrollbar,
+  .match-subtabs::-webkit-scrollbar { display: none; }
+  .rank-pill,
+  .t-chip,
+  .subtab-btn { flex-shrink: 0; scroll-snap-align: start; }
+  .rank-pill { padding: 4px 11px 4px 6px; font-size: 12px; gap: 5px; }
+  .rank-medal-sm { width: 22px; height: 22px; }
+  .subtab-btn { padding: 7px 11px; font-size: 12px; }
+
+  /* Compact MVP Banner & Meta Cards */
+  .mvp-banner { padding: 10px 12px; gap: 8px; margin-bottom: 12px; }
+  .mvp-left { gap: 9px; min-width: 0; flex: 1; }
+  .rank-medal-lg { width: 40px !important; height: 40px !important; }
+  .mvp-left img { width: 52px; height: 31px; flex-shrink: 0; }
+  .mvp-hero { font-size: 14px; line-height: 1.3; }
+  .source-pill { font-size: 10px; padding: 4px 8px; width: 100%; text-align: center; }
+
+  .pos-grid { grid-template-columns: 1fr; gap: 10px; }
+  .top1-card { height: 104px; }
+  .most-picked-bar { padding: 10px; gap: 8px; }
+  .mp-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  .mp-chip { padding: 5px 7px; gap: 6px; min-width: 0; }
+  .mp-chip img { width: 34px; height: 20px; flex-shrink: 0; }
+
+  /* Tier 1 Pro Match Cards: full readable team names */
+  .matches-grid { grid-template-columns: 1fr; gap: 10px; }
+  .match-card { padding: 11px 12px; }
+  .mc-teams { gap: 6px; margin-bottom: 8px; }
+  .mc-side { gap: 6px; }
+  .team-logo, .team-mono { width: 24px; height: 24px; border-radius: 5px; }
+  .team-logo.lg, .team-mono.lg { width: 34px; height: 34px; }
+  .mc-team { font-size: 12px; white-space: normal; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mc-score { font-size: 14.5px; padding: 3px 7px; }
+
+  /* Profile & Match Analyzer Mobile Refinements */
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-box { padding: 9px 8px; }
+  .kpi-val { font-size: 18px; }
+  .wl-strip { grid-template-columns: repeat(10, 1fr); gap: 3px; }
+  .wl-pill { height: 24px; font-size: 10px; }
+
+  .match-banner { grid-template-columns: 1fr; text-align: center; padding: 11px 12px; gap: 8px; }
+  .mb-side, .mb-side.dire { justify-content: center; text-align: center; gap: 8px; }
+  .mb-score { font-size: 24px; }
+  .mb-name { font-size: 15px; }
+  .mb-dur { font-size: 17px; }
+
+  .two-col, .draft-wrap, .p1-bottom, .obj-grid, .hl-grid, .lanes-3, .vision-top-grid { grid-template-columns: 1fr; gap: 10px; }
+  .players-grid { grid-template-columns: 1fr; }
+  .tower-grid { grid-template-columns: 56px 1fr 56px; gap: 6px; }
+  .kda-row-web { grid-template-columns: 48px 1fr 48px; gap: 5px; }
+  .kda-nums { font-size: 11px; padding: 7px 2px; }
+  .bench-row-web { grid-template-columns: 96px repeat(4, 1fr) 38px; gap: 4px; font-size: 9.5px; padding: 5px; overflow-x: auto; }
+  .timing-row { grid-template-columns: 1fr; gap: 6px; }
+  .chart-svg { height: 180px; }
+
+  /* Native Bottom-Sheet Hero Build Modal on Mobile */
+  .hb-modal { padding: 0; align-items: flex-end; }
+  .hb-dialog {
+    max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    border-left: none;
+    border-right: none;
+  }
+  .hb-head { padding: 11px 12px; gap: 8px; }
+  .hb-hero-meta { gap: 10px; }
+  .hb-hero-img { width: 60px; border-radius: 6px; }
+  .hb-hero-title-row h2 { font-size: 17px; }
+  .hb-sample-badge { font-size: 9.5px; padding: 2px 7px; white-space: nowrap; }
+  .hb-pos-pills { margin-top: 5px; gap: 5px; }
+  .hb-pos-btn { font-size: 10.5px; padding: 3px 8px; }
+  .hb-close-btn { width: 32px; height: 32px; font-size: 15px; }
+  .hb-body { padding: 10px 11px calc(18px + env(safe-area-inset-bottom)); gap: 11px; }
+  .hb-sec { padding: 10px 10px; }
+  .hb-sec-head { font-size: 11px; margin-bottom: 9px; padding-bottom: 6px; }
+  .hb-swipe-hint { display: inline-block; }
+
+  /* Compact Skill Matrix on Mobile: sticky Icon+Key col so Lv 1-10 fit immediately! */
+  .hb-max-order { gap: 5px; margin-bottom: 9px; }
+  .hb-max-lbl { width: 100%; font-size: 10px; }
+  .hb-max-chip { padding: 3px 6px 3px 3px; gap: 4px; }
+  .hb-max-chip img { width: 22px; height: 22px; }
+  .hb-max-name { font-size: 11px; }
+  .hb-matrix {
+    grid-template-columns: 58px repeat(16, 24px);
+    gap: 3px;
+    min-width: 492px;
+  }
+  .hb-m-skill { gap: 4px; padding-right: 4px; }
+  .hb-m-skill img { width: 24px; height: 24px; }
+  .hb-m-sname { display: none; }
+  .hb-cell { height: 24px; font-size: 10px; }
+
+  /* Crisp Non-Jagged Mobile Talent Tree */
+  .hb-tal-tree { gap: 6px; }
+  .hb-tal-row { grid-template-columns: 1fr 30px 1fr; gap: 5px; }
+  .hb-tal-lvl { width: 28px; height: 28px; font-size: 10.5px; }
+  .hb-tal-card { padding: 7px 8px; gap: 4px; }
+  .hb-tal-name { font-size: 11px; line-height: 1.25; }
+  .hb-tal-stats { font-size: 9.5px; gap: 3px 5px; }
+  .hb-tal-rec-tag { font-size: 9px; padding: 1px 4px; }
+
+  /* Clean 2-Column Mobile Item Cards (no stray arrows) */
+  .hb-item-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .hb-item-arrow { display: none; }
+  .hb-item-card { min-width: 0; padding: 6px 7px; gap: 6px; }
+  .hb-item-card img { width: 38px; }
+  .hb-item-card.start img { width: 32px; }
+  .hb-item-name { font-size: 11px; }
+  .hb-item-sub { font-size: 9.5px; gap: 4px; }
+
+  .m-nav-btn { padding: 8px 4px; transition: transform 0.1s ease; }
+  .m-nav-btn:active { transform: scale(0.94); }
 }

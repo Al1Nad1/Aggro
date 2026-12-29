@@ -156,9 +156,11 @@ function renderMetaTab() {
     btn.addEventListener("click", () => {
       STATE.selectedRank = btn.dataset.rank;
       pillsEl.querySelectorAll(".rank-pill").forEach((x) => x.classList.toggle("active", x.dataset.rank === STATE.selectedRank));
+      btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
       renderMetaRank(STATE.selectedRank);
     });
   });
+  pillsEl.querySelector(".rank-pill.active")?.scrollIntoView({ inline: "center", block: "nearest" });
 
   const upd = STATE.meta.updated_at ? new Date(STATE.meta.updated_at * 1000).toLocaleString() : "";
   document.getElementById("metaUpdated").textContent = `Updated: ${upd}`;
@@ -348,7 +350,7 @@ function renderHeroBuildModal(heroId, pos) {
 
   const levelsSection = `
     <div class="hb-sec">
-      <div class="hb-sec-head"><span>⚡ ${dict.hb_levels}</span></div>
+      <div class="hb-sec-head"><span>⚡ ${dict.hb_levels}</span><span class="hb-swipe-hint">← Lv 1–16 →</span></div>
       ${maxOrderHtml}
       <div class="hb-matrix-wrap">
         <div class="hb-matrix">
@@ -372,7 +374,7 @@ function renderHeroBuildModal(heroId, pos) {
               <div class="hb-tal-name">${esc(t.left.name)}</div>
               <div class="hb-tal-stats">
                 ${t.left.rec ? `<span class="hb-tal-rec-tag">${dict.hb_rec}</span>` : ""}
-                <span>${t.left.pr}% pick</span>
+                <span>${t.left.pr}%</span>
                 <span style="color:${wrClr(t.left.wr)};font-weight:800">${t.left.wr}% WR</span>
               </div>
             </div>
@@ -381,7 +383,7 @@ function renderHeroBuildModal(heroId, pos) {
               <div class="hb-tal-name">${esc(t.right.name)}</div>
               <div class="hb-tal-stats">
                 <span style="color:${wrClr(t.right.wr)};font-weight:800">${t.right.wr}% WR</span>
-                <span>${t.right.pr}% pick</span>
+                <span>${t.right.pr}%</span>
                 ${t.right.rec ? `<span class="hb-tal-rec-tag">${dict.hb_rec}</span>` : ""}
               </div>
             </div>
