@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 from jinja2 import Environment, FileSystemLoader
 from playwright.async_api import async_playwright
+from d2_tb.config import PROJECT_ROOT
 from d2_tb.rendering.assets import AssetManager
 from d2_tb.rendering.meta_roles import (
     POSITIONS_META,
@@ -930,8 +931,12 @@ class ScorecardRenderer:
                     "rest": pos_entries[1:5],
                 })
 
+        medal_file = PROJECT_ROOT / "docs" / "assets" / "ranks" / f"{rank['key']}.png"
+        rank_medal_uri = _file_uri(str(medal_file)) if medal_file.exists() else ""
+
         html = self.env.get_template("slide_meta.html").render(
             rank=rank,
+            rank_medal_uri=rank_medal_uri,
             data_source_note=data_source_note,
             mvp_hero=mvp_hero,
             slide_label=slide_label,

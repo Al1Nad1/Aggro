@@ -338,7 +338,9 @@
   <!-- HEADER -->
   <div class="header">
     <div class="h-left">
-      <div class="rank-emblem">{{ rank.icon }}</div>
+      <div class="rank-emblem">
+        {% if rank_medal_uri %}<img src="{{ rank_medal_uri }}" style="width:42px;height:42px;object-fit:contain;display:block;"/>{% else %}{{ rank.icon }}{% endif %}
+      </div>
       <div>
         <div class="h-title"><span>{{ rank.name }}</span> META &mdash; TOP 5 BY POSITION</div>
         <div class="h-sub">{{ data_source_note }}</div>

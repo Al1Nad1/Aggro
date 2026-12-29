@@ -123,7 +123,7 @@ function renderMetaTab() {
   pillsEl.innerHTML = order
     .map((rk) => {
       const r = STATE.meta.ranks[rk];
-      return `<button class="rank-pill ${rk === STATE.selectedRank ? "active" : ""}" style="--r-accent:${r.accent}" data-rank="${rk}">${r.icon} ${esc(r.name)}</button>`;
+      return `<button class="rank-pill ${rk === STATE.selectedRank ? "active" : ""}" style="--r-accent:${r.accent}" data-rank="${rk}"><img class="rank-medal-sm" src="./assets/ranks/${rk}.png" alt="${esc(r.name)}"/><span>${esc(r.name)}</span></button>`;
     })
     .join("");
   pillsEl.querySelectorAll(".rank-pill").forEach((btn) => {
@@ -147,10 +147,11 @@ function renderMetaRank(rankKey) {
   const mvpHtml = r.mvp
     ? `<div class="mvp-banner">
         <div class="mvp-left">
+          <img class="rank-medal-lg" src="./assets/ranks/${rankKey}.png" alt="${esc(r.name)}" style="border:none;width:52px;height:52px;object-fit:contain"/>
           <img src="${esc(r.mvp.img)}" alt="${esc(r.mvp.name)}" />
           <div>
             <div class="mvp-tag">👑 ${dict.top_hero} (${esc(r.name)})</div>
-            <div class="mvp-hero">${esc(r.mvp.name)} &mdash; <span style="color:var(--green)">${r.mvp.wr}% WR</span></div>
+            <div class="mvp-hero">${esc(r.mvp.name)} &mdash; <span style="color:var(--green)">${r.mvp.wr}% WR</span> <span class="muted">(${fmtK(r.mvp.picks)} games)</span></div>
           </div>
         </div>
         <div class="source-pill">${esc(r.source)}</div>
@@ -217,19 +218,22 @@ function renderMetaRank(rankKey) {
 function renderProFeed(filter = "") {
   if (!STATE.proFeed) return;
   const chipsEl = document.getElementById("tournamentsChips");
-  chipsEl.innerHTML = (STATE.proFeed.tournaments || [])
-    .slice(0, 12)
-    .map((t) => `<button class="t-chip" data-q="${esc(t.name)}">🏆 ${esc(t.name)}</button>`)
-    .join("");
+  const curQ = filter.trim();
+  const playedTournaments = STATE.proFeed.tournaments || [];
+  chipsEl.innerHTML =
+    `<button class="t-chip ${!curQ ? "active" : ""}" data-q="">🏆 All Tournaments (${(STATE.proFeed.matches || []).length})</button>` +
+    playedTournaments
+      .map((t) => `<button class="t-chip ${curQ.toLowerCase() === t.name.toLowerCase() ? "active" : ""}" data-q="${esc(t.name)}">🏆 ${esc(t.name)} (${t.match_count || ""})</button>`)
+      .join("");
   chipsEl.querySelectorAll(".t-chip").forEach((c) => {
     c.addEventListener("click", () => {
       const inp = document.getElementById("proFilterInput");
-      inp.value = inp.value === c.dataset.q ? "" : c.dataset.q;
+      inp.value = c.dataset.q;
       renderProFeed(inp.value);
     });
   });
 
-  const q = filter.trim().toLowerCase();
+  const q = curQ.toLowerCase();
   const matches = (STATE.proFeed.matches || []).filter((m) =>
     !q ||
     (m.league_name || "").toLowerCase().includes(q) ||
@@ -239,14 +243,16 @@ function renderProFeed(filter = "") {
 
   const grid = document.getElementById("proMatchesGrid");
   if (!matches.length) {
-    grid.innerHTML = `<div class="loading">No Tier 1 matches found for "${esc(filter)}".</div>`;
+    grid.innerHTML = `<div class="loading">No matches found for "${esc(filter)}".</div>`;
     return;
   }
 
   grid.innerHTML = matches
-    .map((m) => `
+    .map((m) => {
+      const dt = m.start_time ? new Date(m.start_time * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+      return `
       <div class="match-card" data-mid="${m.match_id}">
-        <div class="mc-league">🏆 ${esc(m.league_name)}</div>
+        <div class="mc-league">${m.tier1 ? "🏆" : "⚔️"} ${esc(m.league_name)} ${dt ? `<span style="float:right;color:var(--muted)">${dt}</span>` : ""}</div>
         <div class="mc-teams">
           <div class="mc-side">
             ${teamLogoHtml(m.radiant_logo, m.radiant_name)}
@@ -262,7 +268,8 @@ function renderProFeed(filter = "") {
           <span>⏱ ${fmtTime(m.duration)}</span>
           <span>ID ${m.match_id} &rarr;</span>
         </div>
-      </div>`)
+      </div>`;
+    })
     .join("");
 
   grid.querySelectorAll(".match-card").forEach((card) => {

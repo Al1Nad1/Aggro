@@ -50,8 +50,11 @@ async def build_web_data() -> None:
             od.get_leagues(force_refresh=True),
             od._get_json("/teams", timeout_sec=30),
         )
-        team_logos: Dict[int, str] = {
-            int(t["team_id"]): (t.get("logo_url") or "")
+        team_map: Dict[int, Dict[str, str]] = {
+            int(t["team_id"]): {
+                "name": t.get("name") or t.get("tag") or "",
+                "logo": t.get("logo_url") or "",
+            }
             for t in (teams_raw or [])
             if isinstance(t, dict) and t.get("team_id")
         }
@@ -81,48 +84,115 @@ async def build_web_data() -> None:
             json.dumps(constants_payload, separators=(",", ":")), encoding="utf-8"
         )
 
-        # 2. Tier 1 Pro Feed (falls back to recent proMatches if off-season has no Tier 1 games)
-        def _pack_pro(m: Dict[str, Any], is_t1: bool) -> Dict[str, Any]:
+        # 2. Recent & Past Tier 1 Tournaments + Real Played Matches via /leagues/{id}/matches
+        T1_BRANDS = (
+            "dreamleague", "blast slam", "pgl wallachia", "esl one",
+            "the international", "riyadh", "esports world cup", "fissure",
+            "clavision", "betboom dacha",
+        )
+        SKIP_WORDS = ("qualifier", "qualifiers", "open ", "closed ", "division 2", "regional")
+        lp_names = {(x.get("name") or "").lower() for x in (t1_tournaments or [])}
+
+        candidate_leagues = []
+        for lid, lg in (leagues or {}).items():
+            if lid > 50000 or lid < 15000:
+                continue
+            lname = (lg.get("name") or "").strip()
+            low = lname.lower()
+            if not lname or any(sw in low for sw in SKIP_WORDS):
+                continue
+            is_brand = any(b in low for b in T1_BRANDS)
+            is_lp = any(lp and (lp in low or low in lp) for lp in lp_names)
+            is_prem = (lg.get("tier") or "").lower() == "premium"
+            if is_brand or is_lp or is_prem:
+                candidate_leagues.append((lid, lname))
+
+        # Check top 12 highest-ID (most recent) Tier 1 leagues in parallel
+        candidate_leagues.sort(key=lambda x: x[0], reverse=True)
+        top_candidates = candidate_leagues[:12]
+        league_results = await asyncio.gather(
+            *(od._get_json(f"/leagues/{lid}/matches", timeout_sec=25) for lid, _ in top_candidates)
+        )
+
+        def _pack_match(m: Dict[str, Any], league_name: str, league_id: int, is_t1: bool) -> Dict[str, Any]:
             rtid = m.get("radiant_team_id")
             dtid = m.get("dire_team_id")
+            rt_info = team_map.get(int(rtid), {}) if rtid else {}
+            dt_info = team_map.get(int(dtid), {}) if dtid else {}
             return {
                 "match_id": m.get("match_id"),
-                "league_name": m.get("league_name") or "Pro League",
+                "league_id": league_id,
+                "league_name": league_name,
                 "tier1": is_t1,
-                "radiant_name": m.get("radiant_name") or "Radiant",
-                "dire_name": m.get("dire_name") or "Dire",
-                "radiant_logo": team_logos.get(int(rtid), "") if rtid else "",
-                "dire_logo": team_logos.get(int(dtid), "") if dtid else "",
+                "radiant_name": m.get("radiant_name") or rt_info.get("name") or "Radiant",
+                "dire_name": m.get("dire_name") or dt_info.get("name") or "Dire",
+                "radiant_logo": rt_info.get("logo") or "",
+                "dire_logo": dt_info.get("logo") or "",
                 "radiant_score": m.get("radiant_score", 0),
                 "dire_score": m.get("dire_score", 0),
                 "radiant_win": bool(m.get("radiant_win")),
                 "duration": m.get("duration", 0),
                 "start_time": m.get("start_time", 0),
-                "series_type": m.get("series_type", 0),
             }
 
-        t1_matches: List[Dict[str, Any]] = []
+        tournament_groups = []
+        all_t1_matches: List[Dict[str, Any]] = []
         seen_mids = set()
-        for m in (pro_matches or [])[:80]:
-            if await od.is_tier1_match(m):
-                t1_matches.append(_pack_pro(m, True))
-                seen_mids.add(m.get("match_id"))
-                if len(t1_matches) >= 24:
+
+        for (lid, lname), raw_ms in zip(top_candidates, league_results):
+            if not isinstance(raw_ms, list) or not raw_ms:
+                continue
+            valid = [m for m in raw_ms if m.get("match_id") and (m.get("duration") or 0) >= 600]
+            if not valid:
+                continue
+            valid.sort(key=lambda x: x.get("start_time") or 0, reverse=True)
+            latest_ts = valid[0].get("start_time") or 0
+            packed = []
+            for m in valid[:16]:
+                mid = m["match_id"]
+                if mid not in seen_mids:
+                    seen_mids.add(mid)
+                    packed.append(_pack_match(m, lname, lid, True))
+            if packed:
+                tournament_groups.append({
+                    "league_id": lid,
+                    "name": lname,
+                    "match_count": len(valid),
+                    "latest_start_time": latest_ts,
+                    "matches": packed,
+                })
+
+        # Sort played Tier 1 tournaments by most recent match first
+        tournament_groups.sort(key=lambda g: g["latest_start_time"], reverse=True)
+        tournament_groups = tournament_groups[:8]
+        for grp in tournament_groups:
+            all_t1_matches.extend(grp["matches"])
+
+        # Also add latest live proMatches (including any brand-new games)
+        recent_live = []
+        for m in (pro_matches or [])[:25]:
+            mid = m.get("match_id")
+            if mid and mid not in seen_mids and m.get("radiant_name") and m.get("dire_name"):
+                seen_mids.add(mid)
+                recent_live.append(_pack_match(m, m.get("league_name") or "Pro League", int(m.get("leagueid") or 0), False))
+                if len(recent_live) >= 12:
                     break
 
-        if len(t1_matches) < 12:
-            for m in (pro_matches or [])[:40]:
-                mid = m.get("match_id")
-                if mid and mid not in seen_mids and m.get("radiant_name") and m.get("dire_name"):
-                    t1_matches.append(_pack_pro(m, False))
-                    seen_mids.add(mid)
-                    if len(t1_matches) >= 18:
-                        break
+        all_t1_matches.sort(key=lambda x: x.get("start_time") or 0, reverse=True)
 
         pro_payload = {
             "updated_at": int(time.time()),
-            "tournaments": [{"name": x["name"], "href": x.get("href", "")} for x in (t1_tournaments or [])[:20]],
-            "matches": t1_matches,
+            "tournaments": [
+                {
+                    "league_id": g["league_id"],
+                    "name": g["name"],
+                    "match_count": g["match_count"],
+                    "latest_start_time": g["latest_start_time"],
+                }
+                for g in tournament_groups
+            ],
+            "upcoming": [{"name": x["name"], "href": x.get("href", "")} for x in (t1_tournaments or [])[:12]],
+            "matches": all_t1_matches + recent_live,
         }
         (DOCS_DATA_DIR / "pro_feed.json").write_text(
             json.dumps(pro_payload, separators=(",", ":")), encoding="utf-8"
@@ -246,7 +316,10 @@ async def build_web_data() -> None:
         (DOCS_DATA_DIR / "meta.json").write_text(
             json.dumps(meta_payload, separators=(",", ":")), encoding="utf-8"
         )
-        logger.info(f"[WebData] Published constants.json, pro_feed.json ({len(t1_matches)} matches), and meta.json ({len(ranks_out)} ranks).")
+        logger.info(
+            f"[WebData] Published constants.json, pro_feed.json ({len(tournament_groups)} Tier 1 events, "
+            f"{len(all_t1_matches) + len(recent_live)} matches), and meta.json ({len(ranks_out)} ranks)."
+        )
     finally:
         await od.close()
         await st.close()
