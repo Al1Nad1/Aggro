@@ -1303,7 +1303,44 @@ html, body {
   .mb-dur { font-size: 17px; }
 
   .two-col, .draft-wrap, .p1-bottom, .obj-grid, .hl-grid, .lanes-3, .vision-top-grid { grid-template-columns: 1fr; gap: 10px; }
-  .players-grid { grid-template-columns: 1fr; }
+  .panel { padding: 10px; margin-bottom: 10px; }
+  .panel-title { font-size: 11px; margin-bottom: 9px; padding-bottom: 5px; }
+
+  /* Reassembled Compact Horizontal Mobile Scoreboard (fluid across 320px-760px) */
+  .players-grid { grid-template-columns: 1fr; gap: 7px; margin-bottom: 10px; }
+  .p-card {
+    display: grid;
+    grid-template-columns: minmax(74px, 28%) minmax(108px, 44%) minmax(62px, 1fr);
+    grid-template-areas:
+      "head head stats"
+      "hero items extras"
+      "sub sub sub";
+    align-items: center;
+    gap: 5px 6px;
+    padding: 7px;
+    border-radius: 7px;
+    min-width: 0;
+  }
+  .p-card-head { grid-area: head; font-size: 11.5px; min-width: 0; gap: 5px; }
+  .p-lvl { font-size: 9.5px; padding: 1px 4px; flex-shrink: 0; }
+  .p-stats { grid-area: stats; justify-content: flex-end; gap: 6px; font-size: 10.5px; white-space: nowrap; }
+  .p-card img.hero { grid-area: hero; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 4px; }
+  .items-6 { grid-area: items; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; min-width: 0; }
+  .items-6 img, .item-empty { border-radius: 3px; }
+  .p-extras {
+    grid-area: extras;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 3px;
+    height: 100%;
+    min-width: 0;
+  }
+  .p-extras .neutral-orb { order: -1; width: 24px; height: 24px; }
+  .aghs-row { flex-direction: column; gap: 2px; width: 100%; align-items: center; }
+  .aghs-chip { font-size: 7.5px; padding: 1.5px 3px; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; }
+  .p-substats { grid-area: sub; font-size: 10px; padding: 3px 6px; min-width: 0; }
   .tower-grid { grid-template-columns: 56px 1fr 56px; gap: 6px; }
   .kda-row-web { grid-template-columns: 48px 1fr 48px; gap: 5px; }
   .kda-nums { font-size: 11px; padding: 7px 2px; }
