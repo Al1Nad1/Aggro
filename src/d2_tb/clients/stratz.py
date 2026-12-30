@@ -113,8 +113,10 @@ class StratzClient:
         query = """
         {
           constants {
+            gameVersions { id name asOfDateTime }
             heroes {
-              id displayName
+              id displayName shortName
+              stats { primaryAttribute attackType }
               abilities { slot abilityId ability { id name isTalent language { displayName } } }
               talents { slot abilityId }
             }
@@ -133,7 +135,10 @@ class StratzClient:
                 payload = await resp.json()
                 c = (payload.get("data") or {}).get("constants") or {}
                 if c.get("heroes"):
+                    vers = sorted(c.get("gameVersions") or [], key=lambda x: int(x.get("id") or 0), reverse=True)
+                    latest_patch = vers[0].get("name") if vers else ""
                     parsed = {
+                        "patch": latest_patch,
                         "heroes": {int(h["id"]): h for h in c.get("heroes") or []},
                         "abilities": {int(a["id"]): a for a in c.get("abilities") or []},
                         "items": {int(i["id"]): i for i in c.get("items") or []},
@@ -148,7 +153,7 @@ class StratzClient:
         self,
         pairs: List[tuple[int, int]],
         bracket_basic: str = "DIVINE_IMMORTAL",
-        chunk_size: int = 5,
+        chunk_size: int = 6,
     ) -> Dict[tuple[int, int], Dict[str, Any]]:
         """
         Fetches skill build (abilityMinLevel, abilityMaxLevel), talents, and item builds
@@ -160,7 +165,7 @@ class StratzClient:
         import asyncio
 
         results: Dict[tuple[int, int], Dict[str, Any]] = {}
-        sem = asyncio.Semaphore(3)
+        sem = asyncio.Semaphore(4)
         chunks = [pairs[i : i + chunk_size] for i in range(0, len(pairs), chunk_size)]
 
         async def _fetch_chunk(chunk: List[tuple[int, int]]) -> None:

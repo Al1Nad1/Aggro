@@ -27,6 +27,7 @@
 
       <nav class="desktop-nav">
         <button class="nav-btn active" data-tab="meta">📊 <span data-i18n="tab_meta">Patch Meta</span></button>
+        <button class="nav-btn" data-tab="heroes">⚔️ <span data-i18n="tab_heroes">Heroes</span></button>
         <button class="nav-btn" data-tab="pro">🏆 <span data-i18n="tab_pro">Tier 1 Pro</span></button>
         <button class="nav-btn" data-tab="profile">👤 <span data-i18n="tab_profile">Profile</span></button>
         <button class="nav-btn" data-tab="analyze">🔎 <span data-i18n="tab_analyze">Analyze</span></button>
@@ -54,6 +55,30 @@
       <div id="metaMvpBar"></div>
       <div id="metaGrid" class="pos-grid"></div>
       <div id="metaMostPicked" class="most-picked-bar"></div>
+    </section>
+
+    <!-- TAB 2: ALL 128 HEROES MULTI-ROLE BUILD EXPLORER -->
+    <section id="tab-heroes" class="tab-view">
+      <div class="section-head">
+        <div>
+          <h1 data-i18n="heroes_title">All Heroes &amp; Multi-Role Builds</h1>
+          <p class="muted" id="heroesTrustSub">Loading live STRATZ Divine &amp; Immortal + Pro data...</p>
+        </div>
+        <div class="search-inline heroes-controls">
+          <input id="heroSearchInput" type="search" placeholder="Search any hero (e.g. Void Spirit)..." data-i18n-placeholder="hero_search_ph" />
+          <select id="heroSortSelect" class="sort-select" aria-label="Sort heroes">
+            <option value="score" data-i18n="sort_tier">Best Meta (Tier)</option>
+            <option value="wr" data-i18n="sort_wr">Highest Win Rate</option>
+            <option value="picks" data-i18n="sort_picks">Most Picked</option>
+            <option value="pro" data-i18n="sort_pro">Pro Scene Picks</option>
+            <option value="name" data-i18n="sort_az">A – Z</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="heroRoleFilters" class="chips-wrap"></div>
+      <div id="heroAttrFilters" class="attr-pills"></div>
+      <div id="heroesExplorerGrid" class="heroes-grid"></div>
     </section>
 
     <!-- TAB 2: TIER 1 PRO MATCHES -->
@@ -106,6 +131,7 @@
   <!-- MOBILE BOTTOM APP TAB BAR -->
   <nav class="mobile-nav">
     <button class="m-nav-btn active" data-tab="meta"><span>📊</span><small data-i18n="tab_meta">Meta</small></button>
+    <button class="m-nav-btn" data-tab="heroes"><span>⚔️</span><small data-i18n="tab_heroes">Heroes</small></button>
     <button class="m-nav-btn" data-tab="pro"><span>🏆</span><small data-i18n="tab_pro">Pro</small></button>
     <button class="m-nav-btn" data-tab="profile"><span>👤</span><small data-i18n="tab_profile">Profile</small></button>
     <button class="m-nav-btn" data-tab="analyze"><span>🔎</span><small data-i18n="tab_analyze">Analyze</small></button>

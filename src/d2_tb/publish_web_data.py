@@ -322,46 +322,100 @@ async def build_web_data() -> None:
             json.dumps(meta_payload, separators=(",", ":")), encoding="utf-8"
         )
 
-        # 4. Deep Hero Builds (Levels, Talents, Items) for ALL meta heroes across all 9 ranks
+        # 4. ALL 128 Heroes Multi-Role Explorer + Deep Builds (Levels, Talents, Items)
+        # Combines live STRATZ Divine+Immortal pubs (this week) + OpenDota Pro Scene stats.
         builds_count = 0
         if st.enabled:
-            hero_pos_pairs: set[tuple[int, int]] = set()
             hero_stats_by_id = {int(h.get("id") or 0): h for h in (hero_stats or []) if h.get("id")}
-            for rdata in ranks_out.values():
-                for pcol in rdata.get("positions") or []:
-                    pnum = int(pcol["pos"])
-                    for h in pcol.get("heroes") or []:
-                        if h.get("id"):
-                            hero_pos_pairs.add((int(h["id"]), pnum))
-                for mp in rdata.get("most_picked") or []:
-                    hid = int(mp.get("id") or 0)
-                    if hid and not any(x[0] == hid for x in hero_pos_pairs):
-                        # Pick hero's most-played position from STRATZ Immortal/Divine or OpenDota fallback
-                        best_p = None
-                        for rk_try in ("immortal", "divine", "legend", "archon"):
-                            sd = stratz_by_rank.get(rk_try)
-                            if sd:
-                                best_mc = 0
-                                for pn in (1, 2, 3, 4, 5):
-                                    for row in sd.get(pn) or []:
-                                        if int(row.get("heroId") or 0) == hid and int(row.get("matchCount") or 0) > best_mc:
-                                            best_mc = int(row.get("matchCount") or 0)
-                                            best_p = pn
-                                if best_p:
-                                    break
-                        if not best_p:
-                            hrow = hero_stats_by_id.get(hid)
-                            best_p = get_hero_positions(hrow)[0] if hrow else 1
-                        hero_pos_pairs.add((hid, best_p))
-
-            sorted_pairs = sorted(hero_pos_pairs)
-            logger.info(f"[WebData] Fetching STRATZ Levels/Talents/Items for {len(sorted_pairs)} meta (hero, pos) builds...")
-            build_consts, raw_div_imm = await asyncio.gather(
-                st.get_build_constants(),
-                st.get_hero_builds_batch(sorted_pairs, bracket_basic="DIVINE_IMMORTAL"),
-            )
+            build_consts = await st.get_build_constants()
 
             if build_consts:
+                patch_name = build_consts.get("patch") or ""
+                # Aggregate Divine + Immortal matches per (hero_id, pos) from STRATZ winWeek
+                hi_pos_stats: Dict[int, Dict[int, List[int]]] = {}
+                pos_totals_hi: Dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+                for rk_hi in ("immortal", "divine"):
+                    sd = stratz_by_rank.get(rk_hi)
+                    if not sd:
+                        continue
+                    for pnum in (1, 2, 3, 4, 5):
+                        for row in sd.get(pnum) or []:
+                            hid = int(row.get("heroId") or 0)
+                            mc = int(row.get("matchCount") or 0)
+                            wc = int(row.get("winCount") or 0)
+                            if hid and mc > 0:
+                                cell = hi_pos_stats.setdefault(hid, {}).setdefault(pnum, [0, 0])
+                                cell[0] += mc
+                                cell[1] += wc
+                                pos_totals_hi[pnum] += mc
+
+                # Discover all viable roles for EVERY hero in Dota 2 (all 128 heroes)
+                hero_pos_pairs: set[tuple[int, int]] = set()
+                hero_roles_meta: Dict[int, List[Dict[str, Any]]] = {}
+
+                def _tier_from_score(wr_val: float, picks_val: int, pro_picks: int) -> str:
+                    # Balanced high-MMR + Pro viability tier
+                    boost = min(1.5, pro_picks / 40.0) if pro_picks >= 10 else 0.0
+                    eff = wr_val + boost
+                    if eff >= 54.0 and picks_val >= 2500:
+                        return "S+"
+                    if eff >= 52.0 and picks_val >= 1200:
+                        return "S"
+                    if eff >= 50.0:
+                        return "A"
+                    if eff >= 47.5:
+                        return "B"
+                    return "C"
+
+                for hid, hconst in sorted(build_consts["heroes"].items()):
+                    od_h = hero_stats_by_id.get(hid) or {}
+                    pro_p = int(od_h.get("pro_pick") or 0)
+                    pmap = hi_pos_stats.get(hid) or {}
+                    pos_list = sorted(
+                        [(p, v[0], v[1]) for p, v in pmap.items() if v[0] > 0],
+                        key=lambda x: x[1],
+                        reverse=True,
+                    )
+                    tot_h = sum(x[1] for x in pos_list)
+                    chosen_roles: List[Dict[str, Any]] = []
+                    if pos_list:
+                        for idx, (p, mc, wc) in enumerate(pos_list):
+                            share = mc / max(tot_h, 1)
+                            if idx == 0 or (share >= 0.12 and mc >= 400) or (mc >= 2500 and share >= 0.08):
+                                wr = round((wc / max(mc, 1)) * 100.0, 1)
+                                chosen_roles.append({
+                                    "pos": p,
+                                    "picks": mc,
+                                    "wr": wr,
+                                    "share": round(share * 100.0, 1),
+                                    "tier": _tier_from_score(wr, mc, pro_p),
+                                    "score": round(compute_meta_score(wc, mc, max(pos_totals_hi.get(p, 1), 1)), 3),
+                                })
+                                hero_pos_pairs.add((hid, p))
+                    else:
+                        fallback_p = get_hero_positions(od_h)[0] if od_h else 1
+                        chosen_roles.append({
+                            "pos": fallback_p, "picks": 0, "wr": 50.0, "share": 100.0, "tier": "B", "score": 50.0
+                        })
+                        hero_pos_pairs.add((hid, fallback_p))
+                    hero_roles_meta[hid] = chosen_roles
+
+                # Also ensure every (hero, pos) appearing in any rank's Top-5 meta is included
+                for rdata in ranks_out.values():
+                    for pcol in rdata.get("positions") or []:
+                        pnum = int(pcol["pos"])
+                        for h in pcol.get("heroes") or []:
+                            hid = int(h.get("id") or 0)
+                            if hid:
+                                hero_pos_pairs.add((hid, pnum))
+
+                sorted_pairs = sorted(hero_pos_pairs)
+                logger.info(
+                    f"[WebData] Fetching STRATZ Patch {patch_name} Levels/Talents/Items for "
+                    f"{len(sorted_pairs)} (hero, pos) builds across {len(build_consts['heroes'])} heroes..."
+                )
+                raw_div_imm = await st.get_hero_builds_batch(sorted_pairs, bracket_basic="DIVINE_IMMORTAL")
+
                 # Fallback to ALL brackets for any niche (hero, pos) with sparse Divine/Immortal games
                 low_sample_pairs = []
                 for pair in sorted_pairs:
@@ -372,7 +426,7 @@ async def build_web_data() -> None:
 
                 raw_all = {}
                 if low_sample_pairs:
-                    logger.info(f"[WebData] Fetching ALL-bracket fallback for {len(low_sample_pairs)} niche builds...")
+                    logger.info(f"[WebData] Fetching ALL-bracket fallback for {len(low_sample_pairs)} sparse builds...")
                     raw_all = await st.get_hero_builds_batch(low_sample_pairs, bracket_basic="ALL")
 
                 builds_out: Dict[str, Any] = {}
@@ -383,7 +437,7 @@ async def build_web_data() -> None:
                         continue
                     use_all = (hid, pos) in raw_all and bool(raw_all[(hid, pos)].get("minLvl"))
                     raw = raw_all[(hid, pos)] if use_all else (raw_div_imm.get((hid, pos)) or {})
-                    blabel = "All Ranked (Patch Live)" if use_all else "Divine / Immortal"
+                    blabel = f"Patch {patch_name} • All Ranked" if use_all else f"Patch {patch_name} • Divine & Immortal"
                     analyzed = analyze_hero_build(
                         hero_const=hconst,
                         pos=pos,
@@ -393,15 +447,65 @@ async def build_web_data() -> None:
                         od_item_components=item_components,
                         bracket_label=blabel,
                     )
+                    # Attach high-MMR role stats + Pro stats directly onto the build
+                    rm = next((r for r in hero_roles_meta.get(hid, []) if r["pos"] == pos), None)
+                    if rm:
+                        analyzed["role_wr"] = rm["wr"]
+                        analyzed["role_picks"] = rm["picks"]
+                        analyzed["role_share"] = rm["share"]
+                        analyzed["tier"] = rm["tier"]
                     if analyzed["skills"]["abilities"] or analyzed["items"]["core"]:
                         builds_out[f"{hid}_{pos}"] = analyzed
                         hero_positions_map.setdefault(str(hid), []).append(pos)
 
-                for hid_str in hero_positions_map:
-                    hero_positions_map[hid_str].sort()
+                # Order each hero's positions by most-played first (matching hero_roles_meta order)
+                for hid_str, plist in hero_positions_map.items():
+                    order_map = {r["pos"]: i for i, r in enumerate(hero_roles_meta.get(int(hid_str), []))}
+                    plist.sort(key=lambda p: order_map.get(p, 99 + p))
+
+                # Build the complete 128-hero Explorer Index (High-MMR Pubs + Pro Scene)
+                attr_norm = {"str": "str", "agi": "agi", "int": "int", "all": "uni"}
+                heroes_index: List[Dict[str, Any]] = []
+                for hid, hconst in build_consts["heroes"].items():
+                    hmeta = heroes_dict.get(str(hid)) or {}
+                    od_h = hero_stats_by_id.get(hid) or {}
+                    roles = [r for r in hero_roles_meta.get(hid, []) if f"{hid}_{r['pos']}" in builds_out]
+                    if not roles:
+                        continue
+                    tot_hi_picks = sum(r["picks"] for r in roles)
+                    best_role = roles[0]
+                    w_wr = (
+                        round(sum(r["wr"] * r["picks"] for r in roles) / max(tot_hi_picks, 1), 1)
+                        if tot_hi_picks > 0
+                        else best_role["wr"]
+                    )
+                    pro_pick = int(od_h.get("pro_pick") or 0)
+                    pro_win = int(od_h.get("pro_win") or 0)
+                    pro_ban = int(od_h.get("pro_ban") or 0)
+                    pro_wr = round((pro_win / pro_pick) * 100.0, 1) if pro_pick > 0 else 0.0
+                    raw_attr = str((hconst.get("stats") or {}).get("primaryAttribute") or "all").lower()
+                    heroes_index.append({
+                        "id": hid,
+                        "name": hmeta.get("name") or hconst.get("displayName") or f"Hero {hid}",
+                        "img": hmeta.get("img") or f"{CDN_BASE}/dota_react/heroes/{hconst.get('shortName', '')}.png",
+                        "attr": attr_norm.get(raw_attr, "uni"),
+                        "tier": best_role["tier"],
+                        "wr": w_wr,
+                        "picks": tot_hi_picks,
+                        "score": max(r["score"] for r in roles),
+                        "pro_pick": pro_pick,
+                        "pro_ban": pro_ban,
+                        "pro_wr": pro_wr,
+                        "roles": roles,
+                    })
+
+                heroes_index.sort(key=lambda x: (x["score"], x["picks"]), reverse=True)
 
                 builds_payload = {
                     "updated_at": int(time.time()),
+                    "patch": patch_name,
+                    "source": f"STRATZ Patch {patch_name} (Divine & Immortal, Last 7 Days) + OpenDota Pro",
+                    "heroes_index": heroes_index,
                     "hero_positions": hero_positions_map,
                     "builds": builds_out,
                 }
@@ -413,7 +517,7 @@ async def build_web_data() -> None:
         logger.info(
             f"[WebData] Published constants.json, pro_feed.json ({len(tournament_groups)} Tier 1 events, "
             f"{len(all_t1_matches) + len(recent_live)} matches), meta.json ({len(ranks_out)} ranks), "
-            f"and builds.json ({builds_count} hero builds)."
+            f"and builds.json ({builds_count} builds across {len(heroes_index) if st.enabled and build_consts else 0} heroes)."
         )
     finally:
         await od.close()

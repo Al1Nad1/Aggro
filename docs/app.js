@@ -2,11 +2,19 @@ const I18N = {
   en: {
     tagline: "Pro Matches • STRATZ Meta • Analytics",
     tab_meta: "Patch Meta",
+    tab_heroes: "Heroes",
     tab_pro: "Tier 1 Pro",
     tab_profile: "Profile",
     tab_analyze: "Analyze",
     install_app: "Install App",
     meta_title: "Per-Rank Meta — Top 5 By Position",
+    heroes_title: "All Heroes & Multi-Role Builds",
+    hero_search_ph: "Search any hero (e.g. Void Spirit)...",
+    sort_tier: "Best Meta (Tier)",
+    sort_wr: "Highest Win Rate",
+    sort_picks: "Most Picked",
+    sort_pro: "Pro Scene Picks",
+    sort_az: "A – Z",
     pro_title: "Tier 1 Pro Tournament Feed",
     pro_filter_ph: "Filter team or tournament...",
     profile_title: "Player Profile & 20-Game Form",
@@ -33,11 +41,19 @@ const I18N = {
   fa: {
     tagline: "مسابقات پرو • متای STRATZ • آنالیز بازی",
     tab_meta: "متای پچ",
+    tab_heroes: "همه هیروها",
     tab_pro: "پرو Tier 1",
     tab_profile: "پروفایل",
     tab_analyze: "آنالیز",
     install_app: "نصب اپلیکیشن",
     meta_title: "متای هر رنک — ۵ هیروی برتر هر پست",
+    heroes_title: "همه هیروها و بیلدهای هر لاین",
+    hero_search_ph: "جستجوی هر هیرو (مثلاً Void Spirit)...",
+    sort_tier: "بهترین متا (Tier)",
+    sort_wr: "بیشترین وین‌ریت",
+    sort_picks: "پراستفاده‌ترین",
+    sort_pro: "انتخاب پروها",
+    sort_az: "الفبایی A–Z",
     pro_title: "مسابقات تورنمنت‌های Tier 1",
     pro_filter_ph: "جستجوی تیم یا تورنمنت...",
     profile_title: "پروفایل بازیکن و فرم ۲۰ بازی اخیر",
@@ -70,6 +86,10 @@ const STATE = {
   proFeed: null,
   builds: null,
   selectedRank: "immortal",
+  heroFilterRole: 0,
+  heroFilterAttr: "all",
+  heroSearch: "",
+  heroSort: "score",
   activeBuildHero: null,
   activeBuildPos: null,
   deferredPrompt: null,
@@ -126,6 +146,7 @@ function applyLang() {
     if (dict[k]) el.placeholder = dict[k];
   });
   if (STATE.meta) renderMetaRank(STATE.selectedRank);
+  if (STATE.builds) renderHeroesExplorer();
   if (STATE.activeBuildHero && !document.getElementById("heroBuildModal")?.classList.contains("hidden")) {
     renderHeroBuildModal(STATE.activeBuildHero, STATE.activeBuildPos);
   }
@@ -283,13 +304,29 @@ function renderHeroBuildModal(heroId, pos) {
   document.getElementById("hbHeroImg").src = hInfo.img || "";
   document.getElementById("hbHeroImg").alt = hInfo.name;
   document.getElementById("hbHeroName").textContent = hInfo.name;
-  document.getElementById("hbSampleBadge").textContent = build
-    ? `STRATZ ${build.bracket} • ${fmtK(build.sample_matches)} games`
-    : "Live STRATZ Build";
+
+  const hIdx = (STATE.builds?.heroes_index || []).find((x) => x.id === heroId);
+  const roleMap = {};
+  (hIdx?.roles || []).forEach((r) => { roleMap[r.pos] = r; });
+
+  const badgeParts = [];
+  if (build) {
+    badgeParts.push(build.bracket || "STRATZ Live");
+    if (build.role_wr) badgeParts.push(`${build.role_wr}% WR`);
+    badgeParts.push(`${fmtK(build.sample_matches)} games`);
+  }
+  if (hIdx && hIdx.pro_pick > 0) {
+    badgeParts.push(`🏆 Pro ${hIdx.pro_pick}p (${hIdx.pro_wr}%)`);
+  }
+  document.getElementById("hbSampleBadge").textContent = badgeParts.join(" • ") || "Live STRATZ Build";
 
   const pillsEl = document.getElementById("hbPosPills");
   pillsEl.innerHTML = availPositions
-    .map((p) => `<button class="hb-pos-btn ${p === pos ? "active" : ""}" data-p="${p}">${POS_NAMES[p] || `POS ${p}`}</button>`)
+    .map((p) => {
+      const rm = roleMap[p];
+      const extra = rm ? ` • ${rm.wr}% (${Math.round(rm.share)}%)` : "";
+      return `<button class="hb-pos-btn ${p === pos ? "active" : ""}" data-p="${p}">${POS_NAMES[p] || `POS ${p}`}${extra}</button>`;
+    })
     .join("");
   pillsEl.querySelectorAll(".hb-pos-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -434,6 +471,167 @@ function renderHeroBuildModal(heroId, pos) {
     </div>`;
 
   bodyEl.innerHTML = levelsSection + talentsSection + itemsSection;
+}
+
+/* ================= ALL 128 HEROES MULTI-ROLE EXPLORER ================= */
+
+const ROLE_FILTER_DEFS = [
+  { pos: 0, label: "All Roles", fa: "همه پست‌ها", icon: "⚔️" },
+  { pos: 1, label: "Pos 1 Carry", fa: "پست ۱ کری", icon: "🗡️" },
+  { pos: 2, label: "Pos 2 Mid", fa: "پست ۲ مید", icon: "⚡" },
+  { pos: 3, label: "Pos 3 Offlane", fa: "پست ۳ آفلاین", icon: "🛡️" },
+  { pos: 4, label: "Pos 4 Soft Supp", fa: "پست ۴ ساپورت", icon: "🎯" },
+  { pos: 5, label: "Pos 5 Hard Supp", fa: "پست ۵ هارد ساپ", icon: "💚" },
+];
+
+const ATTR_FILTER_DEFS = [
+  { key: "all", label: "All", dot: "" },
+  { key: "str", label: "STR", dot: "#ef4444" },
+  { key: "agi", label: "AGI", dot: "#22c55e" },
+  { key: "int", label: "INT", dot: "#38bdf8" },
+  { key: "uni", label: "UNI", dot: "#c084fc" },
+];
+
+const ATTR_COLORS = { str: "#ef4444", agi: "#22c55e", int: "#38bdf8", uni: "#c084fc" };
+const POS_SHORT = { 1: "POS 1", 2: "POS 2", 3: "POS 3", 4: "POS 4", 5: "POS 5" };
+
+function renderHeroesExplorer() {
+  const bData = STATE.builds;
+  const gridEl = document.getElementById("heroesExplorerGrid");
+  if (!bData || !bData.heroes_index || !gridEl) return;
+
+  const isFa = STATE.lang === "fa";
+  const allHeroes = bData.heroes_index;
+  const totalBuilds = Object.keys(bData.builds || {}).length;
+  const patch = bData.patch ? `Patch ${bData.patch}` : "Live Patch";
+  const upd = bData.updated_at ? new Date(bData.updated_at * 1000).toLocaleString() : "";
+
+  const subEl = document.getElementById("heroesTrustSub");
+  if (subEl) {
+    subEl.textContent = isFa
+      ? `${patch} • ۷ روز اخیر (Divine & Immortal + Pro) • ${allHeroes.length} هیرو / ${totalBuilds} بیلد • آپدیت: ${upd}`
+      : `${patch} • Last 7 Days (Divine & Immortal Pubs + Pro Scene) • ${allHeroes.length} Heroes / ${totalBuilds} Role Builds`;
+  }
+
+  // Role filter chips
+  const roleEl = document.getElementById("heroRoleFilters");
+  roleEl.innerHTML = ROLE_FILTER_DEFS.map(
+    (rf) => `<button class="t-chip ${STATE.heroFilterRole === rf.pos ? "active" : ""}" data-rpos="${rf.pos}">${rf.icon} ${isFa ? rf.fa : rf.label}</button>`
+  ).join("");
+  roleEl.querySelectorAll(".t-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      STATE.heroFilterRole = Number(btn.dataset.rpos);
+      renderHeroesExplorer();
+    });
+  });
+
+  // Attribute filter chips
+  const attrEl = document.getElementById("heroAttrFilters");
+  attrEl.innerHTML = ATTR_FILTER_DEFS.map(
+    (af) =>
+      `<button class="attr-pill ${STATE.heroFilterAttr === af.key ? "active" : ""}" data-attr="${af.key}">${
+        af.dot ? `<span class="attr-dot" style="background:${af.dot}"></span>` : ""
+      }${af.label}</button>`
+  ).join("");
+  attrEl.querySelectorAll(".attr-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      STATE.heroFilterAttr = btn.dataset.attr;
+      renderHeroesExplorer();
+    });
+  });
+
+  // Filter & sort
+  const q = STATE.heroSearch.trim().toLowerCase();
+  const rFilter = STATE.heroFilterRole;
+  const aFilter = STATE.heroFilterAttr;
+
+  let list = allHeroes.filter((h) => {
+    if (q && !h.name.toLowerCase().includes(q)) return false;
+    if (aFilter !== "all" && h.attr !== aFilter) return false;
+    if (rFilter > 0 && !(h.roles || []).some((r) => r.pos === rFilter)) return false;
+    return true;
+  });
+
+  const metricFor = (h) => {
+    if (rFilter > 0) {
+      const rm = (h.roles || []).find((r) => r.pos === rFilter);
+      if (rm) return { wr: rm.wr, picks: rm.picks, score: rm.score, tier: rm.tier, pos: rm.pos };
+    }
+    return { wr: h.wr, picks: h.picks, score: h.score, tier: h.tier, pos: h.roles?.[0]?.pos || 1 };
+  };
+
+  list.sort((a, b) => {
+    const ma = metricFor(a);
+    const mb = metricFor(b);
+    if (STATE.heroSort === "wr") return mb.wr - ma.wr || mb.picks - ma.picks;
+    if (STATE.heroSort === "picks") return mb.picks - ma.picks;
+    if (STATE.heroSort === "pro") return b.pro_pick - a.pro_pick || b.pro_wr - a.pro_wr;
+    if (STATE.heroSort === "name") return a.name.localeCompare(b.name);
+    return mb.score - ma.score || mb.picks - ma.picks;
+  });
+
+  if (!list.length) {
+    gridEl.innerHTML = `<div class="loading">No heroes match "${esc(STATE.heroSearch)}" with selected filters.</div>`;
+    return;
+  }
+
+  const wrClr = (w) => (w >= 53 ? "#4ade80" : w >= 50 ? "#fbbf24" : "#f87171");
+  const tierCls = (t) => (t === "S+" ? "t-sp" : t === "S" ? "t-s" : t === "A" ? "t-a" : t === "B" ? "t-b" : "t-c");
+
+  gridEl.innerHTML = list
+    .map((h) => {
+      const m = metricFor(h);
+      const roles = h.roles || [];
+      const proTag =
+        h.pro_pick > 0
+          ? `<span class="he-pro-tag">🏆 Pro: ${h.pro_pick}p${h.pro_ban ? `/${h.pro_ban}b` : ""} • ${h.pro_wr}%</span>`
+          : "";
+      return `
+      <div class="he-card hero-clickable" data-hid="${h.id}" data-pos="${m.pos}">
+        <div class="he-top">
+          <div class="he-img-wrap">
+            <img src="${esc(h.img)}" alt="${esc(h.name)}" loading="lazy" />
+            <span class="he-tier ${tierCls(m.tier)}">${esc(m.tier)}</span>
+          </div>
+          <div class="he-info">
+            <div class="he-name-row">
+              <span class="attr-dot" style="background:${ATTR_COLORS[h.attr] || "#9ca3af"}"></span>
+              <span class="he-name">${esc(h.name)}</span>
+            </div>
+            <div class="he-stats-row">
+              <span class="he-wr" style="color:${wrClr(m.wr)}">${m.wr}% WR</span>
+              <span class="he-picks">${fmtK(m.picks)} games</span>
+            </div>
+            ${proTag}
+          </div>
+        </div>
+        <div class="he-roles">
+          ${roles
+            .map(
+              (r) => `<button class="he-role-btn ${rFilter === r.pos ? "active" : ""}" data-hid="${h.id}" data-pos="${r.pos}" title="Open ${POS_SHORT[r.pos]} Build">
+                <span>${POS_SHORT[r.pos]}</span>
+                <span style="color:${rFilter === r.pos ? "#0b0d12" : wrClr(r.wr)}">${r.wr}%</span>
+                <small>${Math.round(r.share)}%</small>
+              </button>`
+            )
+            .join("")}
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  // Clicking a specific role pill opens that exact lane's build; clicking card opens active/primary lane
+  gridEl.querySelectorAll(".he-role-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openHeroBuildModal(Number(btn.dataset.hid), Number(btn.dataset.pos));
+    });
+  });
+  gridEl.querySelectorAll(".he-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      openHeroBuildModal(Number(card.dataset.hid), Number(card.dataset.pos));
+    });
+  });
 }
 
 /* ================= PRO FEED TAB ================= */
@@ -1105,6 +1303,14 @@ async function init() {
     applyLang();
   });
   document.getElementById("proFilterInput").addEventListener("input", (e) => renderProFeed(e.target.value));
+  document.getElementById("heroSearchInput")?.addEventListener("input", (e) => {
+    STATE.heroSearch = e.target.value;
+    renderHeroesExplorer();
+  });
+  document.getElementById("heroSortSelect")?.addEventListener("change", (e) => {
+    STATE.heroSort = e.target.value;
+    renderHeroesExplorer();
+  });
   document.getElementById("profileForm").addEventListener("submit", (e) => {
     e.preventDefault();
     loadProfile(document.getElementById("playerIdInput").value.trim());
@@ -1134,6 +1340,7 @@ async function init() {
     STATE.builds = builds;
 
     renderMetaTab();
+    renderHeroesExplorer();
     renderProFeed();
 
     const savedPid = localStorage.getItem("d2mt_player_id") || constants.default_player_id || "";

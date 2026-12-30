@@ -327,6 +327,7 @@ def _build_items(
     stratz_items: Dict[int, Dict[str, Any]],
     od_item_components: Dict[str, List[str]],
     sample_matches: int,
+    is_melee: bool = False,
 ) -> Dict[str, Any]:
     """Builds Starting Kit, Boots & Early, Core Progression (deduped), and Late/Luxury."""
 
@@ -468,13 +469,14 @@ def _build_items(
     early_out = early_list[:3]
 
     # Smart stepping-stone deduplication:
-    # If item A is a direct recipe component of item B in the top candidates
-    # AND avg_min(B) - avg_min(A) <= 6.0 min AND picks(B) >= 0.55 * picks(A),
-    # suppress A so we don't show Dragon Lance 0.6m before Harpoon or Crystalys right before Daedalus.
+    # Suppress intermediate recipe components bought close to their completed upgrade
+    # (e.g., Dragon Lance on melee heroes building Harpoon, Crystalys -> Daedalus, Kaya -> Yasha & Kaya).
     mid_late_candidates.sort(key=lambda x: x["picks"], reverse=True)
-    top_pool = mid_late_candidates[:18]
+    top_pool = mid_late_candidates[:20]
     by_key = {x["key"]: x for x in top_pool}
     suppressed: Set[str] = set()
+    if is_melee and "dragon_lance" in by_key and ("harpoon" in by_key or "echo_sabre" in by_key):
+        suppressed.add("dragon_lance")
     for item_b in top_pool:
         comps = od_item_components.get(item_b["key"]) or []
         for comp_key in comps:
@@ -482,7 +484,7 @@ def _build_items(
             if not item_a:
                 continue
             gap = item_b["avg_min"] - item_a["avg_min"]
-            if -2.0 <= gap <= 4.5 and item_b["picks"] >= item_a["picks"] * 0.45:
+            if -4.0 <= gap <= 5.0 and item_b["picks"] >= item_a["picks"] * 0.40:
                 suppressed.add(comp_key)
 
     filtered = [x for x in top_pool if x["key"] not in suppressed]
@@ -535,6 +537,8 @@ def analyze_hero_build(
         raw_stats.get("tal") or [],
         ability_map,
     )
+    h_stats = hero_const.get("stats") or {}
+    is_melee = str(h_stats.get("attackType") or "").lower() in ("melee", "1")
     items = _build_items(
         raw_stats.get("start") or [],
         raw_stats.get("boots") or [],
@@ -542,6 +546,7 @@ def analyze_hero_build(
         stratz_items,
         od_item_components,
         sample_matches=skills.get("sample_matches") or 0,
+        is_melee=is_melee,
     )
     return {
         "hero_id": int(hero_const.get("id") or 0),

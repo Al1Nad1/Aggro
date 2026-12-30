@@ -424,12 +424,14 @@ class BotHandlers:
             return
 
         build_data = None
+        other_lanes = []
         if builds_path.exists():
             bjson = json.loads(builds_path.read_text(encoding="utf-8"))
             avail = bjson.get("hero_positions", {}).get(str(hero_id), [])
             chosen_p = pos_arg if (pos_arg and f"{hero_id}_{pos_arg}" in bjson.get("builds", {})) else (avail[0] if avail else None)
             if chosen_p and f"{hero_id}_{chosen_p}" in bjson.get("builds", {}):
                 build_data = bjson["builds"][f"{hero_id}_{chosen_p}"]
+                other_lanes = [p for p in avail if p != chosen_p]
 
         if not build_data and self.stratz and self.stratz.enabled:
             await update.message.reply_text(f"🔍 Fetching live STRATZ build for <b>{html.escape(hero_name)}</b>...", parse_mode="HTML")
@@ -468,9 +470,16 @@ class BotHandlers:
         core_str = " → ".join(f"<b>{html.escape(x['name'])}</b> ({x['avg_min']}m, {x['wr']}%)" for x in (it.get("core") or []))
         late_str = ", ".join(f"{html.escape(x['name'])} ({x['wr']}%)" for x in (it.get("late") or []))
 
+        role_wr = build_data.get("role_wr")
+        wr_str = f" · <b>{role_wr}% WR</b>" if role_wr else ""
+        alt_str = ""
+        if other_lanes:
+            alt_cmds = ", ".join(f"<code>/build {html.escape(hero_name.lower())} {p}</code>" for p in other_lanes)
+            alt_str = f"\n🔀 <b>Other Viable Lanes:</b> {alt_cmds}"
+
         msg = (
-            f"⚔️ <b>{html.escape(hero_name)} — POS {build_data['pos']}</b> "
-            f"(<i>STRATZ {html.escape(build_data.get('bracket', ''))} · {build_data.get('sample_matches', 0):,} games</i>)\n\n"
+            f"⚔️ <b>{html.escape(hero_name)} — POS {build_data['pos']}</b>{wr_str}\n"
+            f"<i>{html.escape(build_data.get('bracket', ''))} · {build_data.get('sample_matches', 0):,} games</i>\n\n"
             f"⚡ <b>1. LEVELS</b>\n"
             f"Max First: {max_str}\n"
             f"Order: {lvl_str}\n\n"
@@ -482,6 +491,7 @@ class BotHandlers:
             f"• <b>Boots:</b> {boots_str or '—'}\n"
             f"• <b>Core:</b> {core_str or '—'}\n"
             + (f"• <b>Late:</b> {late_str}\n" if late_str else "")
+            + alt_str
         )
         await update.message.reply_text(msg, parse_mode="HTML")
 
