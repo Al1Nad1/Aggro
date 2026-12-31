@@ -81,7 +81,6 @@ async def build_web_data() -> None:
         constants_payload = {
             "updated_at": int(time.time()),
             "cdn_item_base": f"{CDN_BASE}/dota_react/items",
-            "default_player_id": Config.PLAYER_ID or "",
             "heroes": heroes_dict,
             "items": items_dict,
         }

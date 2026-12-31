@@ -311,14 +311,15 @@
         <div class="ward-top">
           <div class="ward-map">
             <svg viewBox="0 0 200 200">
-              <rect width="200" height="200" fill="#131c16" />
-              <polygon points="0,0 200,0 200,200" fill="#1c1515" opacity="0.75" />
-              <path d="M 10,10 Q 95,100 190,190" stroke="#1e3a4c" stroke-width="14" fill="none" opacity="0.7" />
-              <polyline points="20,175 20,22 175,22" stroke="#2c332c" stroke-width="5" fill="none" />
-              <line x1="25" y1="175" x2="175" y2="25" stroke="#2c332c" stroke-width="5" />
-              <polyline points="25,180 180,180 180,25" stroke="#2c332c" stroke-width="5" fill="none" />
+              <image href="{{ minimap_uri }}" x="0" y="0" width="200" height="200" preserveAspectRatio="none" />
+              <rect width="200" height="200" fill="rgba(0,0,0,0.22)" />
               {% for w in ward_dots %}
-              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="4" fill="{{ w.color }}" stroke="#000" stroke-width="1" opacity="0.9" />
+              {% if w.kind == 'sen' %}
+              <rect x="{{ w.x - 2.6 }}" y="{{ w.y - 2.6 }}" width="5.2" height="5.2" transform="rotate(45 {{ w.x }} {{ w.y }})" fill="{{ w.color }}" stroke="#000" stroke-width="1" opacity="0.92" />
+              {% else %}
+              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="8.5" fill="{{ w.color }}" opacity="0.22" />
+              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="3.8" fill="{{ w.color }}" stroke="#000" stroke-width="1.2" opacity="0.96" />
+              {% endif %}
               {% endfor %}
             </svg>
           </div>

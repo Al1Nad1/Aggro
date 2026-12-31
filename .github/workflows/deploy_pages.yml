@@ -37,7 +37,6 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/src
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || 'pages-build' }}
-          TARGET_PLAYER_ID: ${{ secrets.TARGET_PLAYER_ID }}
           STRATZ_API_TOKEN: ${{ secrets.STRATZ_API_TOKEN }}
         run: python -m d2_tb.publish_web_data
 

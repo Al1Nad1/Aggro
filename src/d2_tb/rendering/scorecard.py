@@ -16,26 +16,26 @@ from d2_tb.rendering.meta_roles import (
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 RADIANT_TOWER_COORDS = [
-    (20, 82), (20, 114), (20, 144),
-    (78, 122), (58, 142), (41, 159),
-    (138, 180), (96, 180), (56, 180),
-    (24, 166), (33, 175),
+    (24, 78), (24, 108), (22, 138),
+    (82, 118), (62, 136), (46, 152),
+    (160, 174), (98, 176), (58, 174),
+    (30, 164), (37, 170),
 ]
 DIRE_TOWER_COORDS = [
-    (62, 20), (104, 20), (144, 20),
-    (122, 78), (142, 58), (159, 41),
-    (180, 118), (180, 86), (180, 56),
-    (166, 24), (175, 33),
+    (40, 24), (102, 24), (138, 28),
+    (114, 82), (138, 62), (148, 52),
+    (174, 122), (174, 90), (170, 62),
+    (162, 34), (169, 41),
 ]
 RADIANT_RAX_COORDS = [
-    (15, 152), (25, 152),
-    (33, 162), (39, 168),
-    (48, 175), (48, 185),
+    (27, 145), (18, 145),
+    (45, 160), (40, 155),
+    (50, 169), (50, 178),
 ]
 DIRE_RAX_COORDS = [
-    (152, 15), (152, 25),
-    (162, 33), (168, 39),
-    (175, 48), (185, 48),
+    (146, 24), (146, 33),
+    (152, 43), (157, 48),
+    (166, 54), (175, 54),
 ]
 
 # Filter out consumables & raw early components from Item Timings timeline
@@ -267,6 +267,7 @@ class ScorecardRenderer:
             radiant_gold_k=round(rad_gold / 1000),
             dire_gold_k=round(dire_gold / 1000),
             radiant_gold_pct=rad_gold_pct,
+            minimap_uri=_file_uri(str(PROJECT_ROOT / "docs" / "assets" / "minimap_742.png")),
             buildings=self._build_buildings(match_data),
             pick_rows=draft["pick_rows"],
             bans=draft["bans"],
@@ -531,9 +532,15 @@ class ScorecardRenderer:
             for w in (p.get("obs_log") or [])[:15]:
                 wx, wy = w.get("x"), w.get("y")
                 if wx is not None and wy is not None:
-                    sx = max(8.0, min(192.0, ((float(wx) - 64.0) / 128.0) * 200.0))
-                    sy = max(8.0, min(192.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
-                    ward_dots.append({"x": round(sx, 1), "y": round(sy, 1), "color": color})
+                    sx = max(6.0, min(194.0, ((float(wx) - 64.0) / 128.0) * 200.0))
+                    sy = max(6.0, min(194.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
+                    ward_dots.append({"x": round(sx, 1), "y": round(sy, 1), "color": color, "kind": "obs"})
+            for w in (p.get("sen_log") or [])[:10]:
+                wx, wy = w.get("x"), w.get("y")
+                if wx is not None and wy is not None:
+                    sx = max(6.0, min(194.0, ((float(wx) - 64.0) / 128.0) * 200.0))
+                    sy = max(6.0, min(194.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
+                    ward_dots.append({"x": round(sx, 1), "y": round(sy, 1), "color": "#38bdf8" if is_rad else "#c084fc", "kind": "sen"})
 
         # Top 6 support/utility contributors sorted by wards + healing + stuns
         def sup_score(p: Dict[str, Any]) -> float:
@@ -564,6 +571,7 @@ class ScorecardRenderer:
             lanes=lanes,
             benchmarks=benchmarks,
             team_vision=team_vision,
+            minimap_uri=_file_uri(str(PROJECT_ROOT / "docs" / "assets" / "minimap_742.png")),
             ward_dots=ward_dots,
             support_rows=support_rows,
         )

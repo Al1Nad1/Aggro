@@ -147,6 +147,9 @@ function applyLang() {
   });
   if (STATE.meta) renderMetaRank(STATE.selectedRank);
   if (STATE.builds) renderHeroesExplorer();
+  if (!localStorage.getItem("d2mt_player_id") && document.querySelector("#profileContent .profile-onboard")) {
+    renderProfileEmptyState();
+  }
   if (STATE.activeBuildHero && !document.getElementById("heroBuildModal")?.classList.contains("hidden")) {
     renderHeroBuildModal(STATE.activeBuildHero, STATE.activeBuildPos);
   }
@@ -700,10 +703,51 @@ function renderProFeed(filter = "") {
 
 /* ================= PROFILE TAB ================= */
 
+function renderProfileEmptyState() {
+  const el = document.getElementById("profileContent");
+  if (!el) return;
+  const isFa = STATE.lang === "fa";
+  el.innerHTML = `
+    <div class="profile-onboard">
+      <div class="po-icon">🎮</div>
+      <h2>${isFa ? "پروفایل دوتا ۲ خود را وصل کنید" : "Connect Your Dota 2 Profile"}</h2>
+      <p class="po-desc">${
+        isFa
+          ? "شناسه Steam32 (Friend ID) خود را وارد کنید تا آمار ۲۰ بازی اخیر، فرم برد/باخت، بهترین هیروها و هم‌تیمی‌های شما به صورت کاملاً شخصی نمایش داده شود."
+          : "Enter your own Dota 2 Friend ID (Steam32) to view your 20-game form, win/loss streak, signature heroes, and party peers."
+      }</p>
+      <form id="profileOnboardForm" class="po-form">
+        <input id="poInput" type="text" inputmode="numeric" placeholder="${isFa ? "مثلاً 123456789" : "Enter your Steam32 / Friend ID..."}" />
+        <button type="submit" class="action-btn">${isFa ? "نمایش پروفایل من" : "Load My Profile"}</button>
+      </form>
+      <div class="po-tips">
+        <span>💡 ${
+          isFa
+            ? "در بازی دوتا ۲ روی پروفایل خود کلیک کنید؛ عدد زیر نام کاربری شما (Friend ID) همان شناسه شماست."
+            : "In Dota 2, open your Profile — the number under your name (Friend ID) is your Steam32 ID."
+        }</span>
+        <span>🔒 ${
+          isFa
+            ? "شناسه شما فقط روی مرورگر خودتان ذخیره می‌شود و برای کاربران دیگر نمایش داده نمی‌شود."
+            : "Saved privately in your browser only — never shared with other visitors."
+        }</span>
+      </div>
+    </div>`;
+
+  document.getElementById("profileOnboardForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = document.getElementById("poInput")?.value.trim() || "";
+    if (val) {
+      document.getElementById("playerIdInput").value = val;
+      loadProfile(val);
+    }
+  });
+}
+
 async function loadProfile(playerId) {
   const el = document.getElementById("profileContent");
   if (!playerId || !/^\d+$/.test(playerId)) {
-    el.innerHTML = `<div class="loading">Enter a valid numeric Steam32 ID above.</div>`;
+    renderProfileEmptyState();
     return;
   }
   localStorage.setItem("d2mt_player_id", playerId);
@@ -742,8 +786,11 @@ async function loadProfile(playerId) {
             <div class="mvp-hero">${esc(pInfo.personaname || `Player ${playerId}`)}</div>
           </div>
         </div>
-        <div class="source-pill" style="color:${sWin ? "var(--green)" : "var(--red)"};font-weight:900">
-          ${sWin ? `🔥 ${streak} WIN STREAK` : `❄️ ${streak} LOSS STREAK`}
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="source-pill" style="color:${sWin ? "var(--green)" : "var(--red)"};font-weight:900">
+            ${sWin ? `🔥 ${streak} WIN STREAK` : `❄️ ${streak} LOSS STREAK`}
+          </div>
+          <button id="clearProfileBtn" class="pill-btn" style="font-size:11px;padding:5px 9px">${STATE.lang === "fa" ? "تغییر شناسه" : "Switch ID"}</button>
         </div>
       </div>
 
@@ -809,6 +856,11 @@ async function loadProfile(playerId) {
     el.querySelectorAll(".list-row.clickable").forEach((r) => {
       r.addEventListener("click", () => openMatchAnalyzer(r.dataset.mid));
     });
+    document.getElementById("clearProfileBtn")?.addEventListener("click", () => {
+      localStorage.removeItem("d2mt_player_id");
+      document.getElementById("playerIdInput").value = "";
+      renderProfileEmptyState();
+    });
   } catch (err) {
     el.innerHTML = `<div class="loading">Error loading profile: ${esc(err.message)}</div>`;
   }
@@ -864,34 +916,33 @@ const IGNORED_TIMELINE_ITEMS = new Set([
   "bracer","wraith_band","null_talisman","soul_ring","bottle","orb_of_corrosion",
 ]);
 
-const RAD_TOWERS = [[20,82],[20,114],[20,144],[78,122],[58,142],[41,159],[138,180],[96,180],[56,180],[24,166],[33,175]];
-const DIRE_TOWERS = [[62,20],[104,20],[144,20],[122,78],[142,58],[159,41],[180,118],[180,86],[180,56],[166,24],[175,33]];
-const RAD_RAX = [[15,152],[25,152],[33,162],[39,168],[48,175],[48,185]];
-const DIRE_RAX = [[152,15],[152,25],[162,33],[168,39],[175,48],[185,48]];
+const RAD_TOWERS = [[24,78],[24,108],[22,138],[82,118],[62,136],[46,152],[160,174],[98,176],[58,174],[30,164],[37,170]];
+const DIRE_TOWERS = [[40,24],[102,24],[138,28],[114,82],[138,62],[148,52],[174,122],[174,90],[170,62],[162,34],[169,41]];
+const RAD_RAX = [[27,145],[18,145],[45,160],[40,155],[50,169],[50,178]];
+const DIRE_RAX = [[146,24],[146,33],[152,43],[157,48],[166,54],[175,54]];
 
 function buildMinimapSvg(m, wardDots = null) {
   let shapes = "";
   if (wardDots) {
-    shapes = wardDots.map((w) => `<circle cx="${w.x}" cy="${w.y}" r="4.2" fill="${w.color}" stroke="#000" stroke-width="1" opacity="0.9"/>`).join("");
+    shapes = wardDots.map((w) => {
+      if (w.kind === "sen") {
+        return `<rect x="${(Number(w.x) - 2.6).toFixed(1)}" y="${(Number(w.y) - 2.6).toFixed(1)}" width="5.2" height="5.2" transform="rotate(45 ${w.x} ${w.y})" fill="${w.color}" stroke="#000" stroke-width="1" opacity="0.92"/>`;
+      }
+      return `<circle cx="${w.x}" cy="${w.y}" r="8.5" fill="${w.color}" opacity="0.22"/><circle cx="${w.x}" cy="${w.y}" r="3.8" fill="${w.color}" stroke="#000" stroke-width="1.2" opacity="0.96"/>`;
+    }).join("");
   } else {
     const tr = m.tower_status_radiant || 0, td = m.tower_status_dire || 0;
     const rr = m.barracks_status_radiant || 0, rd = m.barracks_status_dire || 0;
-    shapes += `<rect x="14" y="172" width="14" height="14" rx="2" fill="${m.radiant_win ? "#4ade80" : "#374151"}" stroke="#111" stroke-width="1.5"/>`;
-    shapes += `<rect x="172" y="14" width="14" height="14" rx="2" fill="${!m.radiant_win ? "#f87171" : "#374151"}" stroke="#111" stroke-width="1.5"/>`;
-    RAD_TOWERS.forEach(([x,y], i) => { shapes += `<circle cx="${x}" cy="${y}" r="4.5" fill="${(tr>>i)&1 ? "#4ade80" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
-    DIRE_TOWERS.forEach(([x,y], i) => { shapes += `<circle cx="${x}" cy="${y}" r="4.5" fill="${(td>>i)&1 ? "#f87171" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
-    RAD_RAX.forEach(([x,y], i) => { shapes += `<rect x="${x-3}" y="${y-3}" width="6" height="6" fill="${(rr>>i)&1 ? "#22c55e" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
-    DIRE_RAX.forEach(([x,y], i) => { shapes += `<rect x="${x-3}" y="${y-3}" width="6" height="6" fill="${(rd>>i)&1 ? "#ef4444" : "#2b3038"}" stroke="#000" stroke-width="1"/>`; });
+    shapes += `<rect x="17" y="167" width="14" height="14" rx="2.5" fill="${m.radiant_win ? "#4ade80" : "#374151"}" stroke="#000" stroke-width="1.8"/>`;
+    shapes += `<rect x="165" y="21" width="14" height="14" rx="2.5" fill="${!m.radiant_win ? "#f87171" : "#374151"}" stroke="#000" stroke-width="1.8"/>`;
+    RAD_TOWERS.forEach(([x,y], i) => { shapes += `<circle cx="${x}" cy="${y}" r="4.6" fill="${(tr>>i)&1 ? "#4ade80" : "#2b3038"}" stroke="#000" stroke-width="1.4"/>`; });
+    DIRE_TOWERS.forEach(([x,y], i) => { shapes += `<circle cx="${x}" cy="${y}" r="4.6" fill="${(td>>i)&1 ? "#f87171" : "#2b3038"}" stroke="#000" stroke-width="1.4"/>`; });
+    RAD_RAX.forEach(([x,y], i) => { shapes += `<rect x="${x-3.2}" y="${y-3.2}" width="6.4" height="6.4" rx="1" fill="${(rr>>i)&1 ? "#22c55e" : "#2b3038"}" stroke="#000" stroke-width="1.2"/>`; });
+    DIRE_RAX.forEach(([x,y], i) => { shapes += `<rect x="${x-3.2}" y="${y-3.2}" width="6.4" height="6.4" rx="1" fill="${(rd>>i)&1 ? "#ef4444" : "#2b3038"}" stroke="#000" stroke-width="1.2"/>`; });
   }
   return `<svg viewBox="0 0 200 200">
-    <rect width="200" height="200" fill="#131c16"/>
-    <polygon points="0,0 200,0 200,200" fill="#1c1515" opacity="0.75"/>
-    <path d="M 10,10 Q 95,100 190,190" stroke="#1e3a4c" stroke-width="14" fill="none" opacity="0.7"/>
-    <polyline points="20,175 20,22 175,22" stroke="#2c332c" stroke-width="5" fill="none"/>
-    <line x1="25" y1="175" x2="175" y2="25" stroke="#2c332c" stroke-width="5"/>
-    <polyline points="25,180 180,180 180,25" stroke="#2c332c" stroke-width="5" fill="none"/>
-    <polygon points="0,145 55,200 0,200" fill="#152c1e"/>
-    <polygon points="145,0 200,0 200,55" fill="#2d1717"/>
+    <image href="./assets/minimap_742.png" x="0" y="0" width="200" height="200" preserveAspectRatio="none"/>
+    <rect width="200" height="200" fill="${wardDots ? "rgba(0,0,0,0.22)" : "rgba(0,0,0,0.16)"}"/>
     ${shapes}
   </svg>`;
 }
@@ -1124,13 +1175,26 @@ async function analyzeMatch(matchId) {
 
     const wardDots = [];
     for (const p of m.players) {
-      const col = p.player_slot < 128 ? "#4ade80" : "#f87171";
+      const isRad = p.player_slot < 128;
+      const obsCol = isRad ? "#4ade80" : "#f87171";
+      const senCol = isRad ? "#38bdf8" : "#c084fc";
       for (const w of (p.obs_log || []).slice(0, 15)) {
         if (w.x != null && w.y != null) {
           wardDots.push({
-            x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
-            y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
-            color: col,
+            x: Math.max(6, Math.min(194, ((w.x - 64) / 128) * 200)).toFixed(1),
+            y: Math.max(6, Math.min(194, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+            color: obsCol,
+            kind: "obs",
+          });
+        }
+      }
+      for (const w of (p.sen_log || []).slice(0, 10)) {
+        if (w.x != null && w.y != null) {
+          wardDots.push({
+            x: Math.max(6, Math.min(194, ((w.x - 64) / 128) * 200)).toFixed(1),
+            y: Math.max(6, Math.min(194, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+            color: senCol,
+            kind: "sen",
           });
         }
       }
@@ -1343,10 +1407,12 @@ async function init() {
     renderHeroesExplorer();
     renderProFeed();
 
-    const savedPid = localStorage.getItem("d2mt_player_id") || constants.default_player_id || "";
+    const savedPid = localStorage.getItem("d2mt_player_id") || "";
     if (savedPid) {
       document.getElementById("playerIdInput").value = savedPid;
       loadProfile(savedPid);
+    } else {
+      renderProfileEmptyState();
     }
     const firstProId = proFeed?.matches?.[0]?.match_id;
     if (firstProId) {
