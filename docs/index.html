@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>AGGRO — Dota 2 Pro, Meta, Builds &amp; Match Analytics</title>
   <meta name="description" content="AGGRO — Tier 1 Dota 2 pro matches, STRATZ Per-Rank Meta, All 128 Heroes Multi-Role Builds, Player Profiles & Live Match Analytics." />
-  <meta name="theme-color" content="#0b0d12" />
+  <meta name="theme-color" content="#0A0E17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="AGGRO" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
@@ -17,7 +20,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
+      <div class="brand" id="brandHome" style="cursor:pointer">
         <img src="./icon-192.png" alt="AGGRO" class="brand-logo" />
         <div>
           <div class="brand-title">AGGRO</div>
@@ -26,15 +29,15 @@
       </div>
 
       <nav class="desktop-nav">
-        <button class="nav-btn active" data-tab="meta">📊 <span data-i18n="tab_meta">Patch Meta</span></button>
-        <button class="nav-btn" data-tab="heroes">⚔️ <span data-i18n="tab_heroes">Heroes</span></button>
-        <button class="nav-btn" data-tab="pro">🏆 <span data-i18n="tab_pro">Tier 1 Pro</span></button>
-        <button class="nav-btn" data-tab="profile">👤 <span data-i18n="tab_profile">Profile</span></button>
-        <button class="nav-btn" data-tab="analyze">🔎 <span data-i18n="tab_analyze">Analyze</span></button>
+        <button class="nav-btn active" data-tab="meta"><span data-i18n="tab_meta">Patch Meta</span></button>
+        <button class="nav-btn" data-tab="heroes"><span data-i18n="tab_heroes">Heroes</span></button>
+        <button class="nav-btn" data-tab="pro"><span data-i18n="tab_pro">Tier 1 Pro</span></button>
+        <button class="nav-btn" data-tab="profile"><span data-i18n="tab_profile">Profile</span></button>
+        <button class="nav-btn" data-tab="analyze"><span data-i18n="tab_analyze">Analyze</span></button>
       </nav>
 
       <div class="top-actions">
-        <button id="installBtn" class="pill-btn accent hidden">📲 <span data-i18n="install_app">Install App</span></button>
+        <button id="installBtn" class="pill-btn accent hidden"><span data-i18n="install_app">Install App</span></button>
         <button id="langBtn" class="pill-btn">🌐 فارسی</button>
       </div>
     </div>
@@ -43,47 +46,58 @@
   <main class="container">
     <!-- TAB 1: PATCH META (STRATZ PER RANK x POS 1-5) -->
     <section id="tab-meta" class="tab-view active">
-      <div class="section-head">
+      <div class="section-head compact-mob">
         <div>
           <h1 data-i18n="meta_title">Per-Rank Meta — Top 5 By Position</h1>
           <p class="muted" id="metaUpdated">Loading live STRATZ &amp; OpenDota data...</p>
         </div>
-        <div class="meta-hint-pill" data-i18n="meta_click_hint">👆 Click any hero for Levels, Talents &amp; Items</div>
+        <div class="meta-hint-pill" data-i18n="meta_click_hint">Tap any hero for Levels, Talents &amp; Items</div>
       </div>
 
       <div id="rankSelector" class="rank-pills"></div>
       <div id="metaMvpBar"></div>
+      <!-- Mobile single-screen Pos 1-5 switcher -->
+      <div id="metaMobilePosTabs" class="meta-mobile-pos-tabs"></div>
       <div id="metaGrid" class="pos-grid"></div>
       <div id="metaMostPicked" class="most-picked-bar"></div>
     </section>
 
-    <!-- TAB 2: ALL 128 HEROES MULTI-ROLE BUILD EXPLORER -->
+    <!-- TAB 2: ALL 128 HEROES — OFFICIAL DOTA 2 PORTRAIT WALL -->
     <section id="tab-heroes" class="tab-view">
-      <div class="section-head">
-        <div>
-          <h1 data-i18n="heroes_title">All Heroes &amp; Multi-Role Builds</h1>
-          <p class="muted" id="heroesTrustSub">Loading live STRATZ Divine &amp; Immortal + Pro data...</p>
+      <div class="heroes-navbar" id="heroesFilterNav">
+        <div class="hn-group">
+          <span class="hn-label" data-i18n="hn_attr">Attribute</span>
+          <div id="heroAttrFilters" class="hn-attr-bar"></div>
         </div>
-        <div class="search-inline heroes-controls">
-          <input id="heroSearchInput" type="search" placeholder="Search any hero (e.g. Void Spirit)..." data-i18n-placeholder="hero_search_ph" />
-          <select id="heroSortSelect" class="sort-select" aria-label="Sort heroes">
-            <option value="score" data-i18n="sort_tier">Best Meta (Tier)</option>
-            <option value="wr" data-i18n="sort_wr">Highest Win Rate</option>
-            <option value="picks" data-i18n="sort_picks">Most Picked</option>
-            <option value="pro" data-i18n="sort_pro">Pro Scene Picks</option>
-            <option value="name" data-i18n="sort_az">A – Z</option>
-          </select>
+        <div class="hn-group">
+          <span class="hn-label" data-i18n="hn_type">Type</span>
+          <div id="heroAtkFilters" class="hn-type-bar"></div>
+        </div>
+        <div class="hn-group hn-roles-group">
+          <span class="hn-label" data-i18n="hn_role">Role</span>
+          <div id="heroRoleFilters" class="hn-role-bar"></div>
+        </div>
+        <div class="hn-search">
+          <input id="heroSearchInput" type="search" placeholder="Search hero..." data-i18n-placeholder="hero_search_ph" />
         </div>
       </div>
 
-      <div id="heroRoleFilters" class="chips-wrap"></div>
-      <div id="heroAttrFilters" class="attr-pills"></div>
-      <div id="heroesExplorerGrid" class="heroes-grid"></div>
+      <div id="heroesExplorerGrid" class="heroes-wall-wrap"></div>
     </section>
 
-    <!-- TAB 2: TIER 1 PRO MATCHES -->
+    <!-- SINGLE HERO PAGE (DEDICATED FULL VIEW ON HERO CLICK) -->
+    <section id="tab-hero-detail" class="tab-view">
+      <div class="hd-topbar">
+        <button id="heroDetailBackBtn" class="hd-back-btn">← <span data-i18n="back_btn">Back</span></button>
+        <div id="hdPatchPill" class="hd-patch-pill"></div>
+      </div>
+      <div id="heroDetailHeader" class="hd-header-card"></div>
+      <div id="heroDetailBody" class="hd-body"></div>
+    </section>
+
+    <!-- TAB 3: TIER 1 PRO MATCHES -->
     <section id="tab-pro" class="tab-view">
-      <div class="section-head">
+      <div class="section-head compact-mob">
         <div>
           <h1 data-i18n="pro_title">Tier 1 Pro Tournament Feed</h1>
           <p class="muted" id="proUpdated">Liquipedia Tier 1 Events + OpenDota Pro Matches</p>
@@ -97,9 +111,9 @@
       <div id="proMatchesGrid" class="matches-grid"></div>
     </section>
 
-    <!-- TAB 3: PLAYER PROFILE -->
+    <!-- TAB 4: PLAYER PROFILE -->
     <section id="tab-profile" class="tab-view">
-      <div class="section-head">
+      <div class="section-head compact-mob">
         <div>
           <h1 data-i18n="profile_title">Player Profile &amp; 20-Game Form</h1>
           <p class="muted" data-i18n="profile_sub">Enter any Steam32 / Dota 2 Friend ID for live stats</p>
@@ -112,9 +126,9 @@
       <div id="profileContent"></div>
     </section>
 
-    <!-- TAB 4: ANALYZE ANY MATCH -->
+    <!-- TAB 5: ANALYZE ANY MATCH -->
     <section id="tab-analyze" class="tab-view">
-      <div class="section-head">
+      <div class="section-head compact-mob">
         <div>
           <h1 data-i18n="analyze_title">Match Deep-Dive Analyzer</h1>
           <p class="muted" data-i18n="analyze_sub">Scorecard, Gold/XP Graph, Laning, Benchmarks, Vision &amp; Item Timings</p>
@@ -136,27 +150,6 @@
     <button class="m-nav-btn" data-tab="profile"><span>👤</span><small data-i18n="tab_profile">Profile</small></button>
     <button class="m-nav-btn" data-tab="analyze"><span>🔎</span><small data-i18n="tab_analyze">Analyze</small></button>
   </nav>
-
-  <!-- HERO BUILD MODAL (LEVELS, TALENTS, ITEMS) -->
-  <div id="heroBuildModal" class="hb-modal hidden" role="dialog" aria-modal="true" aria-labelledby="hbHeroName">
-    <div class="hb-backdrop" id="hbBackdrop"></div>
-    <div class="hb-dialog">
-      <div class="hb-head">
-        <div class="hb-hero-meta">
-          <img id="hbHeroImg" class="hb-hero-img" src="" alt="" />
-          <div>
-            <div class="hb-hero-title-row">
-              <h2 id="hbHeroName">Hero Build</h2>
-              <span id="hbSampleBadge" class="hb-sample-badge"></span>
-            </div>
-            <div id="hbPosPills" class="hb-pos-pills"></div>
-          </div>
-        </div>
-        <button id="hbCloseBtn" class="hb-close-btn" aria-label="Close">✕</button>
-      </div>
-      <div id="hbBody" class="hb-body"></div>
-    </div>
-  </div>
 
   <script src="./app.js"></script>
 </body>

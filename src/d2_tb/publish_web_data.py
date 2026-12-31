@@ -483,11 +483,14 @@ async def build_web_data() -> None:
                     pro_ban = int(od_h.get("pro_ban") or 0)
                     pro_wr = round((pro_win / pro_pick) * 100.0, 1) if pro_pick > 0 else 0.0
                     raw_attr = str((hconst.get("stats") or {}).get("primaryAttribute") or "all").lower()
+                    raw_atk = str(od_h.get("attack_type") or (hconst.get("stats") or {}).get("attackType") or "Melee").lower()
+                    atk_norm = "ranged" if "rang" in raw_atk else "melee"
                     heroes_index.append({
                         "id": hid,
                         "name": hmeta.get("name") or hconst.get("displayName") or f"Hero {hid}",
                         "img": hmeta.get("img") or f"{CDN_BASE}/dota_react/heroes/{hconst.get('shortName', '')}.png",
                         "attr": attr_norm.get(raw_attr, "uni"),
+                        "atk": atk_norm,
                         "tier": best_role["tier"],
                         "wr": w_wr,
                         "picks": tot_hi_picks,

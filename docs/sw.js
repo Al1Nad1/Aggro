@@ -1,5 +1,19 @@
-const CACHE_NAME = "aggro-shell-v12";
-const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./assets/minimap_742.png"];
+const CACHE_NAME = "aggro-shell-v13";
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./manifest.json",
+  "./icon-180.png",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./assets/minimap_742.png",
+  "./assets/attrs/str.png",
+  "./assets/attrs/agi.png",
+  "./assets/attrs/int.png",
+  "./assets/attrs/uni.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -17,7 +31,6 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // Always network-first for JSON data and OpenDota API
   if (url.pathname.includes("/data/") || url.hostname.includes("opendota.com")) {
     event.respondWith(
       fetch(event.request).catch(() => caches.match(event.request))
