@@ -69,6 +69,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font-family: inherit; }
 
 html {
   min-height: 100%;
@@ -78,7 +79,60 @@ html {
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
-html[dir="rtl"] { font-family: var(--font-rtl); }
+html[dir="rtl"],
+html[dir="rtl"] body,
+html[dir="rtl"] button,
+html[dir="rtl"] input,
+html[dir="rtl"] select,
+html[dir="rtl"] textarea,
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] p,
+html[dir="rtl"] span,
+html[dir="rtl"] div,
+html[dir="rtl"] td,
+html[dir="rtl"] th {
+  font-family: var(--font-rtl);
+}
+html[dir="rtl"] body {
+  line-height: 1.55;
+}
+html[dir="rtl"] *:not(.brand-title):not(.ltr-lock):not(.tabular-nums) {
+  letter-spacing: 0 !important;
+}
+html[dir="rtl"] .section-head h1,
+html[dir="rtl"] .panel-title,
+html[dir="rtl"] .hb-sec-head,
+html[dir="rtl"] .br-sec-title,
+html[dir="rtl"] .td-champ-lbl,
+html[dir="rtl"] .mvp-tag,
+html[dir="rtl"] .pos-title,
+html[dir="rtl"] .lp-tours-head,
+html[dir="rtl"] .gs-table th,
+html[dir="rtl"] .kpi-lbl,
+html[dir="rtl"] .td-kpi span,
+html[dir="rtl"] .hl-lbl,
+html[dir="rtl"] .th-spot-lbl {
+  text-transform: none;
+  letter-spacing: 0 !important;
+}
+html[dir="rtl"] .hr-name,
+html[dir="rtl"] .top1-name,
+html[dir="rtl"] .mp-name,
+html[dir="rtl"] .th-spot-name,
+html[dir="rtl"] .td-gf-score,
+html[dir="rtl"] .ts-gf-score {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html[dir="rtl"] .muted,
+html[dir="rtl"] .sl-desc,
+html[dir="rtl"] .po-desc,
+html[dir="rtl"] .po-tips,
+html[dir="rtl"] .sl-tip {
+  line-height: 1.7;
+}
 
 body {
   min-height: 100dvh;
@@ -2263,18 +2317,43 @@ body {
     gap: 5px;
   }
   .hero-tile { border-radius: 3px; }
-  /* Mobile Hover & Active Press Effects Enabled */
-  .hero-tile:hover, .hero-tile:active {
-    transform: scale(1.06);
+  /* Clean Touch-Press & Touch-Hover Feedback (zero sticky hover on mobile!) */
+  .hero-tile.touch-hover,
+  .hero-tile:active {
+    transform: scale(1.05);
     z-index: 6;
     border-color: var(--brand-cerulean);
-    box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+    box-shadow: 0 4px 16px rgba(56, 189, 248, 0.42);
   }
-  .hero-tile:hover .hero-tile-hover, .hero-tile:active .hero-tile-hover { opacity: 1; }
-  .hero-clickable:active {
+  .hero-tile.touch-hover .hero-tile-hover,
+  .hero-tile:active .hero-tile-hover { opacity: 1; }
+  .hero-clickable.touch-hover,
+  .hero-clickable:active,
+  .ts-card.touch-hover,
+  .ts-card:active,
+  .tp-card.touch-hover,
+  .tp-card:active,
+  .list-row.clickable.touch-hover,
+  .list-row.clickable:active,
+  .lp-match-row.clickable.touch-hover,
+  .lp-match-row.clickable:active {
     transform: scale(0.985);
     border-color: var(--brand-cerulean) !important;
     background: var(--bg-surface-hover);
+    box-shadow: var(--glow-cerulean);
+  }
+  .rank-pill.touch-hover,
+  .rank-pill:active,
+  .hn-pill.touch-hover,
+  .hn-pill:active,
+  .subtab-btn.touch-hover,
+  .subtab-btn:active,
+  .td-team-chip.touch-hover,
+  .td-team-chip:active,
+  .bm-game-pill.touch-hover,
+  .bm-game-pill:active {
+    border-color: var(--brand-cerulean);
+    color: var(--brand-cerulean);
   }
 
   /* === MOBILE SINGLE HERO PAGE === */
@@ -2454,6 +2533,38 @@ body {
   .bench-row-web { grid-template-columns: 96px repeat(4, 1fr) 38px; gap: 4px; font-size: 9.5px; padding: 5px; overflow-x: auto; }
   .timing-row { grid-template-columns: 1fr; gap: 6px; }
   .chart-svg { height: 175px; }
+}
+
+/* Prevent sticky :hover states on touch-only mobile devices (use .touch-hover & :active instead!) */
+@media (hover: none) and (pointer: coarse) {
+  .hero-tile:hover:not(.touch-hover):not(:active) {
+    transform: none;
+    z-index: auto;
+    border-color: var(--border-subtle);
+    box-shadow: none;
+  }
+  .hero-tile:hover:not(.touch-hover):not(:active) .hero-tile-hover {
+    opacity: 0;
+  }
+  .hero-clickable:hover:not(.touch-hover):not(:active),
+  .ts-card:hover:not(.touch-hover):not(:active),
+  .bm-card:hover:not(.touch-hover):not(:active),
+  .tp-card:hover:not(.touch-hover):not(:active),
+  .th-spot:hover:not(.touch-hover):not(:active),
+  .lp-tour-card:hover:not(.touch-hover):not(:active) {
+    transform: none;
+    box-shadow: none;
+  }
+  .nav-btn:hover:not(.active),
+  .pill-btn:hover:not(.accent):not(.signed-in),
+  .rank-pill:hover:not(.active),
+  .hn-pill:hover:not(.active),
+  .subtab-btn:hover:not(.active),
+  .td-team-chip:hover:not(.active),
+  .td-sw-pill:hover:not(.active),
+  .lp-st-btn:hover:not(.active) {
+    border-color: var(--border-subtle);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

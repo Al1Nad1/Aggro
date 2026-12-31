@@ -16,6 +16,7 @@ const I18N = {
     back_btn: "Back",
     back_pro: "Pro Scene",
     pro_title: "Pro Scene",
+    pro_sub: "Tier 1 Tournaments • Live Radar • OpenDota • STRATZ • Liquipedia",
     live_btn: "Live",
     pro_filter_ph: "Search tournament or team...",
     td_bracket: "Elimination Bracket",
@@ -26,9 +27,11 @@ const I18N = {
     td_upcoming_hdr: "Upcoming Tier 1 Schedule & Events",
     profile_title: "Player Profile & 20-Game Form",
     profile_sub: "Enter any Steam32 / Dota 2 Friend ID for live stats",
+    steam_id_ph: "Steam32 ID...",
     load_btn: "Load",
     analyze_title: "Match Deep-Dive Analyzer",
     analyze_sub: "Scorecard, Gold/XP Graph, Laning, Benchmarks, Vision & Item Timings",
+    match_id_ph: "Match ID (e.g. 9110755125)...",
     analyze_btn: "Analyze",
     lang_toggle: "🌐 فارسی",
     guest_login: "Login",
@@ -64,6 +67,7 @@ const I18N = {
     back_btn: "بازگشت",
     back_pro: "صحنه پرو",
     pro_title: "صحنه پرو",
+    pro_sub: "تورنمنت‌های Tier 1 • رادار زنده • OpenDota • STRATZ • Liquipedia",
     live_btn: "زنده",
     pro_filter_ph: "جستجوی تورنمنت یا تیم...",
     td_bracket: "براکت حذفی",
@@ -74,9 +78,11 @@ const I18N = {
     td_upcoming_hdr: "برنامه و تورنمنت‌های پیش‌روی Tier 1",
     profile_title: "پروفایل بازیکن و فرم ۲۰ بازی اخیر",
     profile_sub: "شناسه Steam32 / Friend ID خود یا هر بازیکن را وارد کنید",
+    steam_id_ph: "شناسه Steam32...",
     load_btn: "دریافت",
     analyze_title: "آنالیز کامل مسابقه",
     analyze_sub: "اسکورکارد، نمودار گلد/XP، لاین‌ها، بنچمارک و تایمینگ آیتم‌ها",
+    match_id_ph: "شناسه بازی (Match ID)...",
     analyze_btn: "آنالیز",
     lang_toggle: "🌐 English",
     guest_login: "ورود",
@@ -122,6 +128,8 @@ const STATE = {
   activeBuildHero: null,
   activeBuildPos: null,
   activeMatchId: "",
+  lastMatchData: null,
+  lastProfileBundle: null,
   isRestoringRoute: false,
   historyDepth: 0,
   deferredPrompt: null,
@@ -213,6 +221,45 @@ function teamLogoHtml(url, name, sizeClass = "") {
   return `<span class="team-mono ${sizeClass}">${esc(initials)}</span>`;
 }
 
+const FA_POS_TITLES = {
+  1: "سیف لین",
+  2: "مید لین",
+  3: "آف‌لین",
+  4: "ساپورت ۴",
+  5: "ساپورت ۵",
+};
+
+const FA_BRACKET_ROUND_NAMES = {
+  "Upper Quarterfinals": "یک‌چهارم براکت بالایی",
+  "Upper Semifinals": "نیمه‌نهایی براکت بالایی",
+  "Upper Bracket Final": "فینال براکت بالایی",
+  "Playoff Final": "فینال پلی‌آف",
+  "Quarterfinals": "یک‌چهارم نهایی",
+  "Semifinals": "نیمه‌نهایی",
+  "Lower Round 1": "دور اول براکت پایینی",
+  "Lower Quarterfinals": "یک‌چهارم براکت پایینی",
+  "Lower Semifinal": "نیمه‌نهایی براکت پایینی",
+  "Lower Semifinals": "نیمه‌نهایی براکت پایینی",
+  "Lower Bracket Final": "فینال براکت پایینی",
+  "Grand Final": "فینال بزرگ",
+};
+
+function trRound(title) {
+  return STATE.lang === "fa" ? (FA_BRACKET_ROUND_NAMES[title] || title) : title;
+}
+
+function trRankName(r) {
+  if (STATE.lang === "fa" && r.key === "pro") return "صحنه پرو";
+  return r.name;
+}
+
+function trSource(src) {
+  if (STATE.lang !== "fa") return src;
+  if (/STRATZ/i.test(src)) return "آمار دقیق رول STRATZ (۷ روز اخیر)";
+  if (/OpenDota/i.test(src)) return "آمار زنده پچ OpenDota";
+  return src;
+}
+
 function applyLang() {
   const dict = I18N[STATE.lang] || I18N.en;
   document.documentElement.lang = STATE.lang;
@@ -226,15 +273,20 @@ function applyLang() {
     const k = el.getAttribute("data-i18n-placeholder");
     if (dict[k]) el.placeholder = dict[k];
   });
-  if (STATE.meta) renderMetaRank(STATE.selectedRank);
+  if (STATE.meta) renderMetaTab();
   if (STATE.builds) renderHeroesExplorer();
   if (STATE.proFeed) renderProFeed(document.getElementById("proFilterInput")?.value || "");
   if (STATE.activeTourId && STATE.currentTab === "tournament-detail") {
     renderTournamentDetailPage(STATE.activeTourId);
   }
   updateHeaderAuthBtn();
-  if (!localStorage.getItem("d2mt_player_id") && document.querySelector("#profileContent .profile-onboard")) {
+  if (STATE.lastProfileBundle) {
+    renderProfileData(STATE.lastProfileBundle);
+  } else if (!localStorage.getItem("d2mt_player_id") && document.querySelector("#profileContent .profile-onboard")) {
     renderProfileEmptyState();
+  }
+  if (STATE.lastMatchData) {
+    renderAnalyzedMatch(STATE.lastMatchData);
   }
   if (STATE.activeBuildHero && STATE.currentTab === "hero-detail") {
     renderHeroDetailPage(STATE.activeBuildHero, STATE.activeBuildPos);
@@ -388,7 +440,7 @@ function renderMetaTab() {
   pillsEl.innerHTML = order
     .map((rk) => {
       const r = STATE.meta.ranks[rk];
-      return `<button class="rank-pill ${rk === STATE.selectedRank ? "active" : ""}" style="--r-accent:${r.accent}" data-rank="${rk}"><img class="rank-medal-sm" src="./assets/ranks/${rk}.png" alt="${esc(r.name)}"/><span>${esc(r.name)}</span></button>`;
+      return `<button class="rank-pill ${rk === STATE.selectedRank ? "active" : ""}" style="--r-accent:${r.accent}" data-rank="${rk}"><img class="rank-medal-sm" src="./assets/ranks/${rk}.png" alt="${esc(r.name)}"/><span>${esc(trRankName(r))}</span></button>`;
     })
     .join("");
   pillsEl.querySelectorAll(".rank-pill").forEach((btn) => {
@@ -402,8 +454,10 @@ function renderMetaTab() {
   });
   pillsEl.querySelector(".rank-pill.active")?.scrollIntoView({ inline: "center", block: "nearest" });
 
-  const upd = STATE.meta.updated_at ? new Date(STATE.meta.updated_at * 1000).toLocaleString() : "";
-  document.getElementById("metaUpdated").textContent = `Updated: ${upd}`;
+  const upd = STATE.meta.updated_at
+    ? new Date(STATE.meta.updated_at * 1000).toLocaleString(STATE.lang === "fa" ? "fa-IR" : "en-US")
+    : "";
+  document.getElementById("metaUpdated").textContent = STATE.lang === "fa" ? `بروزرسانی: ${upd}` : `Updated: ${upd}`;
   renderMetaRank(STATE.selectedRank);
 }
 
@@ -411,6 +465,8 @@ function renderMetaRank(rankKey) {
   const r = STATE.meta?.ranks?.[rankKey];
   if (!r) return;
   const dict = I18N[STATE.lang] || I18N.en;
+  const isFa = STATE.lang === "fa";
+  const rDisplayName = trRankName(r);
 
   const mvpHtml = r.mvp
     ? `<div class="mvp-banner hero-clickable" data-hid="${r.mvp.id}" data-pos="">
@@ -418,11 +474,11 @@ function renderMetaRank(rankKey) {
           <img class="rank-medal-lg" src="./assets/ranks/${rankKey}.png" alt="${esc(r.name)}" />
           <img class="mvp-hero-img" src="${esc(r.mvp.img)}" alt="${esc(r.mvp.name)}" />
           <div style="min-width:0">
-            <div class="mvp-tag">👑 ${dict.top_hero} (${esc(r.name)})</div>
+            <div class="mvp-tag">👑 ${dict.top_hero} (${esc(rDisplayName)})</div>
             <div class="mvp-hero tabular-nums">${esc(r.mvp.name)} &mdash; <span style="color:var(--radiant)">${r.mvp.wr}%</span> <span class="muted">(${fmtK(r.mvp.picks)})</span></div>
           </div>
         </div>
-        <div class="source-pill">${esc(r.source)}</div>
+        <div class="source-pill">${esc(trSource(r.source))}</div>
       </div>`
     : "";
   document.getElementById("metaMvpBar").innerHTML = mvpHtml;
@@ -450,14 +506,15 @@ function renderMetaRank(rankKey) {
       const heroes = col.heroes || [];
       const top1 = heroes[0];
       const rest = heroes.slice(1, 5);
-      const fmtSub = (h) => (r.key === "pro" ? `${h.picks}p / ${h.bans || 0}b` : h.pr ? `${fmtK(h.picks)} • ${h.pr}% PR` : `${fmtK(h.picks)} picks`);
+      const colTitle = isFa ? (FA_POS_TITLES[col.pos] || col.title) : col.title;
+      const fmtSub = (h) => (r.key === "pro" ? `${h.picks}p / ${h.bans || 0}b` : h.pr ? `${fmtK(h.picks)} • ${h.pr}% PR` : `${fmtK(h.picks)} ${isFa ? "پیک" : "picks"}`);
       const wrColor = (w) => (w >= 54 ? "var(--radiant)" : w >= 51 ? "var(--gold)" : "var(--text-muted)");
       const barPct = (w) => Math.max(12, Math.min(100, ((w - 44) / 16) * 100)).toFixed(1);
 
       return `<div class="pos-col ${col.pos === STATE.mobileMetaPos ? "mob-active" : ""}" data-mpos="${col.pos}" style="--col-accent:${col.accent}">
         <div class="pos-head">
           <span class="pos-tag">${esc(col.code)}</span>
-          <span class="pos-title">${esc(col.title)}</span>
+          <span class="pos-title">${esc(colTitle)}</span>
           ${roleIconHtml(col.pos, "lg")}
         </div>
         ${top1 ? `<div class="top1-card hero-clickable" data-hid="${top1.id}" data-pos="${col.pos}">
@@ -485,7 +542,7 @@ function renderMetaRank(rankKey) {
     .join("");
 
   document.getElementById("metaMostPicked").innerHTML = `
-    <div class="mp-label">🔥 ${dict.most_picked} (${esc(r.name)})</div>
+    <div class="mp-label">🔥 ${dict.most_picked} (${esc(rDisplayName)})</div>
     <div class="mp-chips">
       ${(r.most_picked || []).map((mp) => `
         <div class="mp-chip hero-clickable" data-hid="${mp.id}" data-pos="">
@@ -509,7 +566,8 @@ function renderMetaRank(rankKey) {
 
 /* ================= SINGLE HERO PAGE (LEVELS, TALENTS, ITEMS) ================= */
 
-const POS_NAMES = { 1: "POS 1 Carry", 2: "POS 2 Mid", 3: "POS 3 Offlane", 4: "POS 4 Soft Supp", 5: "POS 5 Hard Supp" };
+const POS_NAMES = { 1: "POS 1 Safe Lane", 2: "POS 2 Mid", 3: "POS 3 Offlane", 4: "POS 4 Soft Supp", 5: "POS 5 Hard Supp" };
+const POS_NAMES_FA = { 1: "پست ۱ سیف لین", 2: "پست ۲ مید", 3: "پست ۳ آف‌لین", 4: "پست ۴ ساپورت", 5: "پست ۵ هارد ساپورت" };
 
 function openHeroPage(heroId, preferredPos = null, fromTab = "heroes") {
   const availPositions = STATE.builds?.hero_positions?.[String(heroId)] || [];
@@ -533,13 +591,16 @@ function renderHeroDetailPage(heroId, pos) {
   const roleMap = {};
   (hIdx?.roles || []).forEach((r) => { roleMap[r.pos] = r; });
 
+  const isFa = STATE.lang === "fa";
   const patchPill = document.getElementById("hdPatchPill");
   if (patchPill) {
-    patchPill.textContent = build ? `${build.bracket || "STRATZ Live"} • ${fmtK(build.sample_matches)} games` : "STRATZ Live";
+    patchPill.textContent = build
+      ? `${build.bracket || "STRATZ Live"} • ${fmtK(build.sample_matches)} ${isFa ? "بازی" : "games"}`
+      : "STRATZ Live";
   }
 
   const attrKey = hIdx?.attr || "uni";
-  const atkLabel = hIdx?.atk === "ranged" ? "Ranged" : "Melee";
+  const atkLabel = hIdx?.atk === "ranged" ? (isFa ? "دورزن" : "Ranged") : (isFa ? "نزدیک‌زن" : "Melee");
   const curRole = roleMap[pos];
   const wrVal = build?.role_wr || curRole?.wr || hIdx?.wr || 0;
   const wrClr = (w) => (w >= 54 ? "var(--radiant)" : w >= 50 ? "var(--gold)" : "var(--dire)");
@@ -565,15 +626,16 @@ function renderHeroDetailPage(heroId, pos) {
         </div>
         <div class="hd-kpis tabular-nums">
           ${wrVal ? `<span class="hd-kpi" style="color:${wrClr(wrVal)}"><b>${wrVal}%</b> WR</span>` : ""}
-          ${build?.sample_matches ? `<span class="hd-kpi"><b>${fmtK(build.sample_matches)}</b> games</span>` : ""}
-          ${hIdx && hIdx.pro_pick > 0 ? `<span class="hd-kpi pro">🏆 Pro: <b>${hIdx.pro_pick}p</b>/${hIdx.pro_ban || 0}b (${hIdx.pro_wr}%)</span>` : ""}
+          ${build?.sample_matches ? `<span class="hd-kpi"><b>${fmtK(build.sample_matches)}</b> ${isFa ? "بازی" : "games"}</span>` : ""}
+          ${hIdx && hIdx.pro_pick > 0 ? `<span class="hd-kpi pro">🏆 ${isFa ? "پرو:" : "Pro:"} <b>${hIdx.pro_pick}p</b>/${hIdx.pro_ban || 0}b (${hIdx.pro_wr}%)</span>` : ""}
         </div>
         <div id="hdPosPills" class="hb-pos-pills">
           ${availPositions
             .map((p) => {
               const rm = roleMap[p];
               const extra = rm ? ` • ${rm.wr}% (${Math.round(rm.share)}%)` : "";
-              return `<button class="hb-pos-btn tabular-nums ${p === pos ? "active" : ""}" data-p="${p}">${roleIconHtml(p, "sm")}<span>${POS_NAMES[p] || `POS ${p}`}${extra}</span></button>`;
+              const pLabel = isFa ? (POS_NAMES_FA[p] || `پست ${p}`) : (POS_NAMES[p] || `POS ${p}`);
+              return `<button class="hb-pos-btn tabular-nums ${p === pos ? "active" : ""}" data-p="${p}">${roleIconHtml(p, "sm")}<span>${pLabel}${extra}</span></button>`;
             })
             .join("")}
         </div>
@@ -815,7 +877,7 @@ function renderHeroesExplorer() {
   });
 
   if (!filtered.length) {
-    gridEl.innerHTML = `<div class="loading">No heroes match the active filters.</div>`;
+    gridEl.innerHTML = `<div class="loading">${isFa ? "هیرویی با فیلترهای انتخاب‌شده پیدا نشد." : "No heroes match the active filters."}</div>`;
     return;
   }
 
@@ -1096,11 +1158,12 @@ function renderSeriesGamesPills(games) {
 
 function renderBracketMatchCard(s, isGrandFinal = false) {
   if (!s) return "";
+  const isFa = STATE.lang === "fa";
   const aWin = s.winner === "a";
   const bWin = s.winner === "b";
   return `<div class="bm-card ${isGrandFinal ? "gf" : ""}">
     <div class="bm-meta">
-      <span>${isGrandFinal ? "🏆 GRAND FINAL" : esc(s.format || "Bo3")}</span>
+      <span>${isGrandFinal ? (isFa ? "🏆 فینال بزرگ" : "🏆 GRAND FINAL") : esc(s.format || "Bo3")}</span>
       ${renderSeriesGamesPills(s.games)}
     </div>
     <div class="bm-team ${aWin ? "win" : bWin ? "loss" : ""}">
@@ -1115,13 +1178,16 @@ function renderBracketMatchCard(s, isGrandFinal = false) {
 }
 
 function renderSeriesRowCard(s) {
+  const isFa = STATE.lang === "fa";
   const aWin = s.winner === "a";
   const bWin = s.winner === "b";
-  const stageMap = { grand_final: "GRAND FINAL", playoffs: "PLAYOFFS", group: "GROUP STAGE" };
+  const stageMap = isFa
+    ? { grand_final: "فینال بزرگ", playoffs: "پلی‌آف", group: "مرحله گروهی" }
+    : { grand_final: "GRAND FINAL", playoffs: "PLAYOFFS", group: "GROUP STAGE" };
   const stageCls = s.stage === "grand_final" ? "gf" : s.stage === "playoffs" ? "po" : "gs";
   return `<div class="ts-series-row">
     <div class="ts-sr-top">
-      <span class="ts-stage-pill ${stageCls}">${stageMap[s.stage] || "SERIES"}</span>
+      <span class="ts-stage-pill ${stageCls}">${stageMap[s.stage] || (isFa ? "سری" : "SERIES")}</span>
       <span class="ts-fmt-tag">${esc(s.format || "Bo3")} &bull; ${fmtShortDate(s.start_time)}</span>
       ${renderSeriesGamesPills(s.games)}
     </div>
@@ -1179,8 +1245,8 @@ function renderTournamentDetailPage(leagueId) {
             <div class="td-champ-team">${teamLogoHtml(s.champion_logo, s.champion, "lg")}<span>${esc(s.champion)}</span></div>
           </div>
           <div class="td-gf-mid tabular-nums">
-            <div class="td-gf-score">${esc(s.gf_score || "Final")}</div>
-            <div class="td-gf-sub">GRAND FINAL</div>
+            <div class="td-gf-score">${esc(s.gf_score || (isFa ? "فینال" : "Final"))}</div>
+            <div class="td-gf-sub">${isFa ? "فینال بزرگ" : "GRAND FINAL"}</div>
           </div>
           <div class="td-champ-side right">
             <span class="td-champ-lbl">${isFa ? "نایب‌قهرمان" : "RUNNER-UP"}</span>
@@ -1206,7 +1272,7 @@ function renderTournamentDetailPage(leagueId) {
         <div class="td-kpi"><span>${isFa ? "سری‌ها" : "Series"}</span><b>${s.series_count}</b></div>
         <div class="td-kpi"><span>${isFa ? "بازی‌ها" : "Games"}</span><b>${s.match_count}</b></div>
         <div class="td-kpi"><span>${isFa ? "هیروهای یونیک" : "Unique Heroes"}</span><b>${s.unique_heroes || "—"}</b></div>
-        <div class="td-kpi"><span>Radiant WR</span><b style="color:${s.radiant_wr >= 50 ? "var(--radiant)" : "var(--dire)"}">${s.radiant_wr}%</b></div>
+        <div class="td-kpi"><span>${isFa ? "برد Radiant" : "Radiant WR"}</span><b style="color:${s.radiant_wr >= 50 ? "var(--radiant)" : "var(--dire)"}">${s.radiant_wr}%</b></div>
         <div class="td-kpi"><span>${isFa ? "میانگین زمان" : "Avg Duration"}</span><b>${fmtTime(s.avg_duration)}</b></div>
       </div>`;
   }
@@ -1246,7 +1312,7 @@ function renderTournamentDetailPage(leagueId) {
       const colsHtml = rounds
         .map(
           (r, rIdx) => `<div class="br-col ${rIdx < rounds.length - 1 || includeGf ? "has-next" : ""}">
-            <div class="br-col-head">${esc(r.title)}</div>
+            <div class="br-col-head">${esc(trRound(r.title))}</div>
             <div class="br-col-matches">${(r.series || []).map((sr) => `<div class="br-node">${renderBracketMatchCard(sr, false)}</div>`).join("")}</div>
           </div>`
         )
@@ -1254,12 +1320,12 @@ function renderTournamentDetailPage(leagueId) {
       const gfCol =
         includeGf && gf
           ? `<div class="br-col gf-col">
-              <div class="br-col-head gf">🏆 Grand Final</div>
+              <div class="br-col-head gf">🏆 ${isFa ? "فینال بزرگ" : "Grand Final"}</div>
               <div class="br-col-matches"><div class="br-node">${renderBracketMatchCard(gf, true)}</div></div>
             </div>`
           : "";
       return `<div class="br-section ${trackCls}">
-        <div class="br-sec-title"><span>${trackTitle}</span><span class="br-hint">← Scroll diagram &bull; Tap G1/G2/G3 to analyze →</span></div>
+        <div class="br-sec-title"><span>${trackTitle}</span><span class="br-hint">${isFa ? "برای آنالیز هر بازی روی G1/G2/G3 بزنید" : "← Scroll diagram • Tap G1/G2/G3 to analyze →"}</span></div>
         <div class="br-scroll ltr-lock">
           <div class="br-grid">${colsHtml}${gfCol}</div>
         </div>
@@ -1464,10 +1530,10 @@ function renderTournamentDetailPage(leagueId) {
 
       bodyEl.innerHTML = `
         <div class="th-spots-grid">
-          ${spotCard("🔥 Most Contested", mostContested, `${mostContested.contest_pct}% (${mostContested.picks}p / ${mostContested.bans}b)`)}
-          ${spotCard("⚔️ Most Picked", mostPicked, `${mostPicked.picks} picks • ${mostPicked.wr}% WR`)}
-          ${spotCard("🚫 Most Banned", mostBanned, `${mostBanned.bans} bans (${mostBanned.ban_pct}%)`)}
-          ${spotCard("👑 Highest Win Rate", bestWr, `${bestWr.wr}% WR (${bestWr.picks} games)`)}
+          ${spotCard(isFa ? "🔥 پرتقاضاترین" : "🔥 Most Contested", mostContested, `${mostContested.contest_pct}% (${mostContested.picks}p / ${mostContested.bans}b)`)}
+          ${spotCard(isFa ? "⚔️ بیشترین پیک" : "⚔️ Most Picked", mostPicked, `${mostPicked.picks} ${isFa ? "پیک" : "picks"} • ${mostPicked.wr}% WR`)}
+          ${spotCard(isFa ? "🚫 بیشترین بن" : "🚫 Most Banned", mostBanned, `${mostBanned.bans} ${isFa ? "بن" : "bans"} (${mostBanned.ban_pct}%)`)}
+          ${spotCard(isFa ? "👑 بیشترین درصد برد" : "👑 Highest Win Rate", bestWr, `${bestWr.wr}% WR (${bestWr.picks} ${isFa ? "بازی" : "games"})`)}
         </div>
 
         <div class="panel">
@@ -1475,10 +1541,10 @@ function renderTournamentDetailPage(leagueId) {
             <span>📈 ${isFa ? "آمار کامل پیک و بن هیروها" : "Liquipedia Draft Hero Statistics"} (${hs.total_games} ${isFa ? "بازی" : "Games"})</span>
             <div class="th-sort-pills">
               ${[
-                ["contested", "P+B %"],
-                ["picks", "Most Picked"],
-                ["bans", "Most Banned"],
-                ["wr", "Win Rate"],
+                ["contested", isFa ? "حضور P+B%" : "P+B %"],
+                ["picks", isFa ? "بیشترین پیک" : "Most Picked"],
+                ["bans", isFa ? "بیشترین بن" : "Most Banned"],
+                ["wr", isFa ? "درصد برد" : "Win Rate"],
               ]
                 .map(([k, lbl]) => `<button class="lp-st-btn ${sortKey === k ? "active" : ""}" data-hsort="${k}">${lbl}</button>`)
                 .join("")}
@@ -1489,11 +1555,11 @@ function renderTournamentDetailPage(leagueId) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Hero</th>
-                  <th>P+B %</th>
-                  <th>Picks</th>
-                  <th>Win %</th>
-                  <th>Bans</th>
+                  <th>${isFa ? "هیرو" : "Hero"}</th>
+                  <th>${isFa ? "حضور %" : "P+B %"}</th>
+                  <th>${isFa ? "پیک" : "Picks"}</th>
+                  <th>${isFa ? "برد %" : "Win %"}</th>
+                  <th>${isFa ? "بن" : "Bans"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1764,7 +1830,7 @@ async function loadProfile(playerId) {
     return;
   }
   localStorage.setItem("d2mt_player_id", playerId);
-  el.innerHTML = `<div class="loading">🔍 Loading live profile &amp; 20-game stats from OpenDota...</div>`;
+  el.innerHTML = `<div class="loading">${STATE.lang === "fa" ? "🔍 در حال دریافت پروفایل و آمار ۲۰ بازی اخیر از OpenDota..." : "🔍 Loading live profile &amp; 20-game stats from OpenDota..."}</div>`;
 
   try {
     const [prof, recent, heroes, peers] = await Promise.all([
@@ -1780,111 +1846,122 @@ async function loadProfile(playerId) {
       JSON.stringify({ name: pInfo.personaname || `Steam ${playerId}`, avatar: pInfo.avatarfull || "" })
     );
     updateHeaderAuthBtn();
-    const list = Array.isArray(recent) ? recent.slice(0, 20) : [];
-    let w = 0, rw = 0, rg = 0, dw = 0, dg = 0, sk = 0, sd = 0, sa = 0, sgpm = 0, sxpm = 0;
-    const strip = list.map((m) => {
-      const isRad = m.player_slot < 128;
-      const won = (isRad && m.radiant_win) || (!isRad && !m.radiant_win);
-      if (won) w++;
-      if (isRad) { rg++; if (won) rw++; } else { dg++; if (won) dw++; }
-      sk += m.kills; sd += m.deaths; sa += m.assists; sgpm += m.gold_per_min; sxpm += m.xp_per_min;
-      return won;
-    });
-    const n = Math.max(list.length, 1);
-    let streak = 0;
-    const sWin = strip[0] ?? true;
-    for (const r of strip) { if (r === sWin) streak++; else break; }
-
-    el.innerHTML = `
-      <div class="mvp-banner">
-        <div class="mvp-left">
-          ${pInfo.avatarfull ? `<img src="${esc(pInfo.avatarfull)}" style="width:48px;height:48px;border-radius:8px" />` : ""}
-          <div>
-            <div class="mvp-tag">Steam32 ID: ${esc(playerId)}</div>
-            <div class="mvp-hero">${esc(pInfo.personaname || `Player ${playerId}`)}</div>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <div class="source-pill" style="color:${sWin ? "var(--green)" : "var(--red)"};font-weight:900">
-            ${sWin ? `🔥 ${streak} WIN STREAK` : `❄️ ${streak} LOSS STREAK`}
-          </div>
-          <button id="clearProfileBtn" class="pill-btn" style="font-size:11px;padding:5px 9px">${STATE.lang === "fa" ? "تغییر شناسه" : "Switch ID"}</button>
-        </div>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-box"><div class="kpi-lbl">Last 20 WR</div><div class="kpi-val" style="color:${w/n>=0.5?"var(--green)":"var(--red)"}">${((w/n)*100).toFixed(1)}%</div><div class="muted">${w}W - ${list.length-w}L</div></div>
-        <div class="kpi-box"><div class="kpi-lbl">Avg K/D/A</div><div class="kpi-val">${(sk/n).toFixed(1)}/${(sd/n).toFixed(1)}/${(sa/n).toFixed(1)}</div><div class="muted">Ratio ${((sk+sa)/Math.max(sd,1)).toFixed(2)}</div></div>
-        <div class="kpi-box"><div class="kpi-lbl">Avg GPM / XPM</div><div class="kpi-val" style="color:var(--gold)">${Math.round(sgpm/n)} / ${Math.round(sxpm/n)}</div></div>
-        <div class="kpi-box"><div class="kpi-lbl">Radiant WR</div><div class="kpi-val" style="color:var(--green)">${((rw/Math.max(rg,1))*100).toFixed(1)}%</div><div class="muted">${rw}W - ${rg-rw}L</div></div>
-        <div class="kpi-box"><div class="kpi-lbl">Dire WR</div><div class="kpi-val" style="color:var(--red)">${((dw/Math.max(dg,1))*100).toFixed(1)}%</div><div class="muted">${dw}W - ${dg-dw}L</div></div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-title"><span>20-Match Form Strip (Newest → Oldest)</span></div>
-        <div class="wl-strip">${strip.map((won) => `<div class="wl-pill ${won ? "w" : "l"}">${won ? "W" : "L"}</div>`).join("")}</div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-title"><span>Last 10 Matches (Tap to Analyze)</span></div>
-        <div class="two-col">
-          ${list.slice(0, 10).map((m, i) => {
-            const h = heroInfo(m.hero_id);
-            const won = strip[i];
-            return `<div class="list-row clickable" data-mid="${m.match_id}" style="border-left:3px solid ${won?"var(--green)":"var(--red)"}">
-              <div class="list-left">
-                <img src="${esc(h.img)}" />
-                <div><div style="font-size:13px;font-weight:800">${esc(h.name)}</div><div class="muted">⏱ ${fmtTime(m.duration)} • ${m.match_id}</div></div>
-              </div>
-              <div style="text-align:right">
-                <div style="font-size:13px;font-weight:900">${m.kills}/${m.deaths}/${m.assists}</div>
-                <div style="font-size:10.5px;color:var(--gold)">${m.gold_per_min} / ${m.xp_per_min}</div>
-              </div>
-            </div>`;
-          }).join("")}
-        </div>
-      </div>
-
-      <div class="two-col">
-        <div class="panel">
-          <div class="panel-title"><span>Top Signature Heroes</span></div>
-          ${(Array.isArray(heroes) ? heroes.slice(0, 8) : []).map((x) => {
-            const h = heroInfo(x.hero_id);
-            const wr = ((x.win / Math.max(x.games, 1)) * 100).toFixed(1);
-            return `<div class="list-row">
-              <div class="list-left"><img src="${esc(h.img)}" /><div><div style="font-size:13px;font-weight:800">${esc(h.name)}</div><div class="muted">${x.games} games</div></div></div>
-              <div style="font-weight:900;color:${wr>=50?"var(--green)":"var(--red)"}">${wr}%</div>
-            </div>`;
-          }).join("")}
-        </div>
-        <div class="panel">
-          <div class="panel-title"><span>Top Party Friends (Peers)</span></div>
-          ${(Array.isArray(peers) ? peers.slice(0, 8) : []).map((pr) => {
-            const g = pr.with_games || pr.games || 0;
-            const pw = pr.with_win || pr.win || 0;
-            const wr = ((pw / Math.max(g, 1)) * 100).toFixed(1);
-            return `<div class="list-row">
-              <div class="list-left">${pr.avatarfull ? `<img class="round" src="${esc(pr.avatarfull)}" />` : ""}<div><div style="font-size:13px;font-weight:800">${esc(pr.personaname || pr.account_id)}</div><div class="muted">${g} games together</div></div></div>
-              <div style="font-weight:900;color:${wr>=50?"var(--green)":"var(--red)"}">${wr}%</div>
-            </div>`;
-          }).join("")}
-        </div>
-      </div>`;
-
-    el.querySelectorAll(".list-row.clickable").forEach((r) => {
-      r.addEventListener("click", () => openMatchAnalyzer(r.dataset.mid));
-    });
-    document.getElementById("clearProfileBtn")?.addEventListener("click", () => {
-      localStorage.removeItem("d2mt_player_id");
-      localStorage.removeItem("d2mt_player_meta");
-      document.getElementById("playerIdInput").value = "";
-      updateHeaderAuthBtn();
-      renderProfileEmptyState();
-      if (STATE.currentTab === "profile") syncRoute(true);
-    });
+    STATE.lastProfileBundle = { playerId, prof, recent, heroes, peers };
+    renderProfileData(STATE.lastProfileBundle);
   } catch (err) {
-    el.innerHTML = `<div class="loading">Error loading profile: ${esc(err.message)}</div>`;
+    el.innerHTML = `<div class="loading">${STATE.lang === "fa" ? "خطا در دریافت پروفایل:" : "Error loading profile:"} ${esc(err.message)}</div>`;
   }
+}
+
+function renderProfileData(bundle) {
+  const el = document.getElementById("profileContent");
+  if (!el || !bundle) return;
+  const isFa = STATE.lang === "fa";
+  const { playerId, prof, recent, heroes, peers } = bundle;
+  const pInfo = prof?.profile || {};
+  const list = Array.isArray(recent) ? recent.slice(0, 20) : [];
+  let w = 0, rw = 0, rg = 0, dw = 0, dg = 0, sk = 0, sd = 0, sa = 0, sgpm = 0, sxpm = 0;
+  const strip = list.map((m) => {
+    const isRad = m.player_slot < 128;
+    const won = (isRad && m.radiant_win) || (!isRad && !m.radiant_win);
+    if (won) w++;
+    if (isRad) { rg++; if (won) rw++; } else { dg++; if (won) dw++; }
+    sk += m.kills; sd += m.deaths; sa += m.assists; sgpm += m.gold_per_min; sxpm += m.xp_per_min;
+    return won;
+  });
+  const n = Math.max(list.length, 1);
+  let streak = 0;
+  const sWin = strip[0] ?? true;
+  for (const r of strip) { if (r === sWin) streak++; else break; }
+
+  el.innerHTML = `
+    <div class="mvp-banner">
+      <div class="mvp-left">
+        ${pInfo.avatarfull ? `<img src="${esc(pInfo.avatarfull)}" style="width:48px;height:48px;border-radius:8px" />` : ""}
+        <div>
+          <div class="mvp-tag">Steam32 ID: ${esc(playerId)}</div>
+          <div class="mvp-hero">${esc(pInfo.personaname || `Player ${playerId}`)}</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="source-pill" style="color:${sWin ? "var(--green)" : "var(--red)"};font-weight:900">
+          ${sWin ? (isFa ? `🔥 ${streak} برد پیاپی` : `🔥 ${streak} WIN STREAK`) : (isFa ? `❄️ ${streak} باخت پیاپی` : `❄️ ${streak} LOSS STREAK`)}
+        </div>
+        <button id="clearProfileBtn" class="pill-btn" style="font-size:11px;padding:5px 9px">${isFa ? "تغییر شناسه" : "Switch ID"}</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-box"><div class="kpi-lbl">${isFa ? "درصد برد ۲۰ بازی" : "Last 20 WR"}</div><div class="kpi-val" style="color:${w/n>=0.5?"var(--green)":"var(--red)"}">${((w/n)*100).toFixed(1)}%</div><div class="muted">${w}W - ${list.length-w}L</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">${isFa ? "میانگین K/D/A" : "Avg K/D/A"}</div><div class="kpi-val">${(sk/n).toFixed(1)}/${(sd/n).toFixed(1)}/${(sa/n).toFixed(1)}</div><div class="muted">${isFa ? "نسبت" : "Ratio"} ${((sk+sa)/Math.max(sd,1)).toFixed(2)}</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">${isFa ? "میانگین GPM / XPM" : "Avg GPM / XPM"}</div><div class="kpi-val" style="color:var(--gold)">${Math.round(sgpm/n)} / ${Math.round(sxpm/n)}</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">${isFa ? "برد Radiant" : "Radiant WR"}</div><div class="kpi-val" style="color:var(--green)">${((rw/Math.max(rg,1))*100).toFixed(1)}%</div><div class="muted">${rw}W - ${rg-rw}L</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">${isFa ? "برد Dire" : "Dire WR"}</div><div class="kpi-val" style="color:var(--red)">${((dw/Math.max(dg,1))*100).toFixed(1)}%</div><div class="muted">${dw}W - ${dg-dw}L</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>${isFa ? "فرم ۲۰ بازی اخیر (جدیدترین به قدیمی‌ترین)" : "20-Match Form Strip (Newest → Oldest)"}</span></div>
+      <div class="wl-strip">${strip.map((won) => `<div class="wl-pill ${won ? "w" : "l"}">${won ? "W" : "L"}</div>`).join("")}</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>${isFa ? "۱۰ بازی اخیر (برای آنالیز کلیک کنید)" : "Last 10 Matches (Tap to Analyze)"}</span></div>
+      <div class="two-col">
+        ${list.slice(0, 10).map((m, i) => {
+          const h = heroInfo(m.hero_id);
+          const won = strip[i];
+          return `<div class="list-row clickable" data-mid="${m.match_id}" style="border-inline-start:3px solid ${won?"var(--green)":"var(--red)"}">
+            <div class="list-left">
+              <img src="${esc(h.img)}" />
+              <div><div style="font-size:13px;font-weight:800">${esc(h.name)}</div><div class="muted">⏱ ${fmtTime(m.duration)} • ${m.match_id}</div></div>
+            </div>
+            <div style="text-align:end">
+              <div style="font-size:13px;font-weight:900">${m.kills}/${m.deaths}/${m.assists}</div>
+              <div style="font-size:10.5px;color:var(--gold)">${m.gold_per_min} / ${m.xp_per_min}</div>
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-title"><span>${isFa ? "بهترین هیروهای شما" : "Top Signature Heroes"}</span></div>
+        ${(Array.isArray(heroes) ? heroes.slice(0, 8) : []).map((x) => {
+          const h = heroInfo(x.hero_id);
+          const wr = ((x.win / Math.max(x.games, 1)) * 100).toFixed(1);
+          return `<div class="list-row">
+            <div class="list-left"><img src="${esc(h.img)}" /><div><div style="font-size:13px;font-weight:800">${esc(h.name)}</div><div class="muted">${x.games} ${isFa ? "بازی" : "games"}</div></div></div>
+            <div style="font-weight:900;color:${wr>=50?"var(--green)":"var(--red)"}">${wr}%</div>
+          </div>`;
+        }).join("")}
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span>${isFa ? "بهترین هم‌تیمی‌ها" : "Top Party Friends (Peers)"}</span></div>
+        ${(Array.isArray(peers) ? peers.slice(0, 8) : []).map((pr) => {
+          const g = pr.with_games || pr.games || 0;
+          const pw = pr.with_win || pr.win || 0;
+          const wr = ((pw / Math.max(g, 1)) * 100).toFixed(1);
+          return `<div class="list-row">
+            <div class="list-left">${pr.avatarfull ? `<img class="round" src="${esc(pr.avatarfull)}" />` : ""}<div><div style="font-size:13px;font-weight:800">${esc(pr.personaname || pr.account_id)}</div><div class="muted">${g} ${isFa ? "بازی مشترک" : "games together"}</div></div></div>
+            <div style="font-weight:900;color:${wr>=50?"var(--green)":"var(--red)"}">${wr}%</div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`;
+
+  el.querySelectorAll(".list-row.clickable").forEach((r) => {
+    r.addEventListener("click", () => openMatchAnalyzer(r.dataset.mid));
+  });
+  document.getElementById("clearProfileBtn")?.addEventListener("click", () => {
+    localStorage.removeItem("d2mt_player_id");
+    localStorage.removeItem("d2mt_player_meta");
+    STATE.lastProfileBundle = null;
+    document.getElementById("playerIdInput").value = "";
+    updateHeaderAuthBtn();
+    renderProfileEmptyState();
+    if (STATE.currentTab === "profile") syncRoute(true);
+  });
 }
 
 /* ================= MATCH ANALYZER TAB ================= */
@@ -1991,382 +2068,427 @@ async function analyzeMatch(matchId) {
   try {
     const m = await fetch(`https://api.opendota.com/api/matches/${matchId}`).then((r) => r.json());
     if (!m || !m.players) {
-      el.innerHTML = `<div class="loading">Match ${esc(matchId)} not found.</div>`;
+      el.innerHTML = `<div class="loading">${STATE.lang === "fa" ? `مسابقه ${esc(matchId)} پیدا نشد.` : `Match ${esc(matchId)} not found.`}</div>`;
       return;
     }
+    STATE.lastMatchData = m;
+    renderAnalyzedMatch(m);
+  } catch (err) {
+    el.innerHTML = `<div class="loading">${STATE.lang === "fa" ? "خطا در آنالیز مسابقه:" : "Failed to analyze match:"} ${esc(err.message)}</div>`;
+  }
+}
 
-    const radName = m.radiant_team?.name || m.radiant_name || "RADIANT";
-    const direName = m.dire_team?.name || m.dire_name || "DIRE";
-    const radLogo = m.radiant_team?.logo_url || "";
-    const direLogo = m.dire_team?.logo_url || "";
-    const radPlayers = m.players.filter((p) => p.player_slot < 128);
-    const direPlayers = m.players.filter((p) => p.player_slot >= 128);
+function renderAnalyzedMatch(m) {
+  const el = document.getElementById("analyzeContent");
+  if (!el || !m || !m.players) return;
+  const isFa = STATE.lang === "fa";
+  const matchId = m.match_id;
+  const prevPanel = el.querySelector(".subtab-btn.active")?.dataset.mp || "1";
 
-    // ---- PAGE 1: MAIN SCORECARD ----
-    const renderTeam = (players, isDire) => `
-      <div class="players-grid">
-        ${players.map((p) => {
-          const h = heroInfo(p.hero_id);
-          const items = [0,1,2,3,4,5].map((i) => itemImg(p[`item_${i}`]));
-          const neutral = itemImg(p.item_neutral);
-          const hasScepter = Boolean(p.aghanims_scepter) || [0,1,2,3,4,5].some((i) => Number(p[`item_${i}`]) === 108);
-          const hasShard = Boolean(p.aghanims_shard);
-          return `<div class="p-card ${isDire ? "dire" : ""}">
-            <div class="p-card-head"><span class="p-lvl">${p.level || 1}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name || p.personaname || "Anonymous")}</span></div>
-            <img class="hero" src="${esc(h.img)}" alt="${esc(h.name)}" />
-            <div class="p-stats"><span style="color:var(--gold)">🪙 ${fmtK(p.net_worth || p.total_gold || 0)}</span><span>${p.kills}/${p.deaths}/${p.assists}</span></div>
-            <div class="p-substats"><span>GPM <b>${p.gold_per_min}</b> / XPM <b>${p.xp_per_min}</b></span><span>LH ${p.last_hits}/${p.denies}</span></div>
-            <div class="items-6">${items.map((src) => src ? `<img src="${esc(src)}" />` : `<div class="item-empty"></div>`).join("")}</div>
-            <div class="p-extras">
-              ${aghsHudHtml(hasScepter, hasShard)}
-              <div class="neutral-orb">${neutral ? `<img src="${esc(neutral)}" />` : ""}</div>
+  const radName = m.radiant_team?.name || m.radiant_name || "RADIANT";
+  const direName = m.dire_team?.name || m.dire_name || "DIRE";
+  const radLogo = m.radiant_team?.logo_url || "";
+  const direLogo = m.dire_team?.logo_url || "";
+  const radPlayers = m.players.filter((p) => p.player_slot < 128);
+  const direPlayers = m.players.filter((p) => p.player_slot >= 128);
+
+  // ---- PAGE 1: MAIN SCORECARD ----
+  const renderTeam = (players, isDire) => `
+    <div class="players-grid">
+      ${players.map((p) => {
+        const h = heroInfo(p.hero_id);
+        const items = [0,1,2,3,4,5].map((i) => itemImg(p[`item_${i}`]));
+        const neutral = itemImg(p.item_neutral);
+        const hasScepter = Boolean(p.aghanims_scepter) || [0,1,2,3,4,5].some((i) => Number(p[`item_${i}`]) === 108);
+        const hasShard = Boolean(p.aghanims_shard);
+        return `<div class="p-card ${isDire ? "dire" : ""}">
+          <div class="p-card-head"><span class="p-lvl">${p.level || 1}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name || p.personaname || "Anonymous")}</span></div>
+          <img class="hero" src="${esc(h.img)}" alt="${esc(h.name)}" />
+          <div class="p-stats"><span style="color:var(--gold)">🪙 ${fmtK(p.net_worth || p.total_gold || 0)}</span><span>${p.kills}/${p.deaths}/${p.assists}</span></div>
+          <div class="p-substats"><span>GPM <b>${p.gold_per_min}</b> / XPM <b>${p.xp_per_min}</b></span><span>LH ${p.last_hits}/${p.denies}</span></div>
+          <div class="items-6">${items.map((src) => src ? `<img src="${esc(src)}" />` : `<div class="item-empty"></div>`).join("")}</div>
+          <div class="p-extras">
+            ${aghsHudHtml(hasScepter, hasShard)}
+            <div class="neutral-orb">${neutral ? `<img src="${esc(neutral)}" />` : ""}</div>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>`;
+
+  const radByTower = radPlayers.slice().sort((a,b) => (b.tower_damage||0) - (a.tower_damage||0));
+  const direByTower = direPlayers.slice().sort((a,b) => (b.tower_damage||0) - (a.tower_damage||0));
+  const radByDmg = radPlayers.slice().sort((a,b) => (b.hero_damage||0) - (a.hero_damage||0));
+  const direByDmg = direPlayers.slice().sort((a,b) => (b.hero_damage||0) - (a.hero_damage||0));
+  const radGold = radPlayers.reduce((s,p) => s + (p.total_gold || p.net_worth || 0), 0);
+  const direGold = direPlayers.reduce((s,p) => s + (p.total_gold || p.net_worth || 0), 0);
+  const radGoldPct = ((radGold / Math.max(radGold + direGold, 1)) * 100).toFixed(1);
+
+  const pb = (m.picks_bans || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  const radPicks = pb.filter((x) => x.is_pick && x.team === 0);
+  const direPicks = pb.filter((x) => x.is_pick && x.team === 1);
+  const bans = pb.filter((x) => !x.is_pick);
+  const draftHtml = pb.length
+    ? `<div class="panel">
+        <div class="panel-title"><span>${isFa ? "درفت پیک و بن" : "Picks &amp; Bans Draft"}</span><span>${bans.length} ${isFa ? "بن" : "Bans"}</span></div>
+        <div class="draft-wrap">
+          <div>
+            <div class="muted" style="margin-bottom:6px;color:var(--green);font-weight:800">${isFa ? `پیک‌های ${esc(radName)}` : `${esc(radName)} Picks`}</div>
+            <div class="draft-team-row">${radPicks.map((x) => `<div class="draft-pick"><img src="${esc(heroInfo(x.hero_id).img)}" /><div class="draft-ord">#${(x.order || 0) + 1}</div></div>`).join("")}</div>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:6px;color:var(--red);font-weight:800">${isFa ? `پیک‌های ${esc(direName)}` : `${esc(direName)} Picks`}</div>
+            <div class="draft-team-row">${direPicks.map((x) => `<div class="draft-pick"><img src="${esc(heroInfo(x.hero_id).img)}" /><div class="draft-ord">#${(x.order || 0) + 1}</div></div>`).join("")}</div>
+          </div>
+        </div>
+        ${bans.length ? `<div class="bans-strip">${bans.map((x) => `<div class="ban-chip" title="${esc(heroInfo(x.hero_id).name)}"><img src="${esc(heroInfo(x.hero_id).img)}" /></div>`).join("")}</div>` : ""}
+      </div>`
+    : "";
+
+  const page1Html = `
+    <div class="panel">
+      <div class="panel-title">
+        <span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)}</span>
+        <span>${m.radiant_score} ${isFa ? "کیل" : "Kills"}</span>
+      </div>
+      ${renderTeam(radPlayers, false)}
+      <div class="panel-title" style="margin-top:14px">
+        <span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)}</span>
+        <span>${m.dire_score} ${isFa ? "کیل" : "Kills"}</span>
+      </div>
+      ${renderTeam(direPlayers, true)}
+    </div>
+
+    <div class="p1-bottom">
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-title"><span>${isFa ? "دمیج تاور و وضعیت نقشه" : "Tower Damage &amp; Map State"}</span></div>
+        <div class="tower-grid">
+          <div class="dmg-col">${radByTower.map((p) => `<div class="dmg-mini"><img src="${esc(heroInfo(p.hero_id).img)}"/><span>${p.tower_damage||0}</span></div>`).join("")}</div>
+          <div class="minimap-wrap">${buildMinimapSvg(m)}</div>
+          <div class="dmg-col">${direByTower.map((p) => `<div class="dmg-mini"><img src="${esc(heroInfo(p.hero_id).img)}"/><span>${p.tower_damage||0}</span></div>`).join("")}</div>
+        </div>
+      </div>
+      <div class="panel" style="margin-bottom:0">
+        <div class="panel-title"><span>${isFa ? "مجموع گلد • دمیج هیرو • K/D/A" : "Total Gold • Hero Damage • K/D/A"}</span></div>
+        <div class="gold-compare">
+          <span style="color:var(--green)">${Math.round(radGold/1000)}K</span>
+          <div class="gold-track"><div class="gold-fill" style="width:${radGoldPct}%"></div></div>
+          <span style="color:var(--red)">${Math.round(direGold/1000)}K</span>
+        </div>
+        ${[0,1,2,3,4].map((i) => {
+          const rp = radByDmg[i], dp = direByDmg[i];
+          if (!rp || !dp) return "";
+          return `<div class="kda-row-web">
+            <div class="dmg-mini"><img src="${esc(heroInfo(rp.hero_id).img)}"/><span>${rp.hero_damage||0}</span></div>
+            <div class="kda-nums ltr-lock">
+              <span style="color:#86efac">${rp.kills}</span><span style="color:#fca5a5">${rp.deaths}</span><span class="kda-div">${rp.assists}</span>
+              <span style="color:#86efac">${dp.kills}</span><span style="color:#fca5a5">${dp.deaths}</span><span>${dp.assists}</span>
             </div>
+            <div class="dmg-mini"><img src="${esc(heroInfo(dp.hero_id).img)}"/><span>${dp.hero_damage||0}</span></div>
           </div>`;
         }).join("")}
-      </div>`;
-
-    const radByTower = radPlayers.slice().sort((a,b) => (b.tower_damage||0) - (a.tower_damage||0));
-    const direByTower = direPlayers.slice().sort((a,b) => (b.tower_damage||0) - (a.tower_damage||0));
-    const radByDmg = radPlayers.slice().sort((a,b) => (b.hero_damage||0) - (a.hero_damage||0));
-    const direByDmg = direPlayers.slice().sort((a,b) => (b.hero_damage||0) - (a.hero_damage||0));
-    const radGold = radPlayers.reduce((s,p) => s + (p.total_gold || p.net_worth || 0), 0);
-    const direGold = direPlayers.reduce((s,p) => s + (p.total_gold || p.net_worth || 0), 0);
-    const radGoldPct = ((radGold / Math.max(radGold + direGold, 1)) * 100).toFixed(1);
-
-    const pb = (m.picks_bans || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-    const radPicks = pb.filter((x) => x.is_pick && x.team === 0);
-    const direPicks = pb.filter((x) => x.is_pick && x.team === 1);
-    const bans = pb.filter((x) => !x.is_pick);
-    const draftHtml = pb.length
-      ? `<div class="panel">
-          <div class="panel-title"><span>Picks &amp; Bans Draft</span><span>${bans.length} Bans</span></div>
-          <div class="draft-wrap">
-            <div>
-              <div class="muted" style="margin-bottom:6px;color:var(--green);font-weight:800">${esc(radName)} Picks</div>
-              <div class="draft-team-row">${radPicks.map((x) => `<div class="draft-pick"><img src="${esc(heroInfo(x.hero_id).img)}" /><div class="draft-ord">#${(x.order || 0) + 1}</div></div>`).join("")}</div>
-            </div>
-            <div>
-              <div class="muted" style="margin-bottom:6px;color:var(--red);font-weight:800">${esc(direName)} Picks</div>
-              <div class="draft-team-row">${direPicks.map((x) => `<div class="draft-pick"><img src="${esc(heroInfo(x.hero_id).img)}" /><div class="draft-ord">#${(x.order || 0) + 1}</div></div>`).join("")}</div>
-            </div>
-          </div>
-          ${bans.length ? `<div class="bans-strip">${bans.map((x) => `<div class="ban-chip" title="${esc(heroInfo(x.hero_id).name)}"><img src="${esc(heroInfo(x.hero_id).img)}" /></div>`).join("")}</div>` : ""}
-        </div>`
-      : "";
-
-    const page1Html = `
-      <div class="panel">
-        <div class="panel-title">
-          <span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)}</span>
-          <span>${m.radiant_score} Kills</span>
-        </div>
-        ${renderTeam(radPlayers, false)}
-        <div class="panel-title" style="margin-top:14px">
-          <span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)}</span>
-          <span>${m.dire_score} Kills</span>
-        </div>
-        ${renderTeam(direPlayers, true)}
       </div>
+    </div>
+    ${draftHtml}`;
 
-      <div class="p1-bottom">
-        <div class="panel" style="margin-bottom:0">
-          <div class="panel-title"><span>Tower Damage &amp; Map State</span></div>
-          <div class="tower-grid">
-            <div class="dmg-col">${radByTower.map((p) => `<div class="dmg-mini"><img src="${esc(heroInfo(p.hero_id).img)}"/><span>${p.tower_damage||0}</span></div>`).join("")}</div>
-            <div class="minimap-wrap">${buildMinimapSvg(m)}</div>
-            <div class="dmg-col">${direByTower.map((p) => `<div class="dmg-mini"><img src="${esc(heroInfo(p.hero_id).img)}"/><span>${p.tower_damage||0}</span></div>`).join("")}</div>
-          </div>
-        </div>
-        <div class="panel" style="margin-bottom:0">
-          <div class="panel-title"><span>Total Gold • Hero Damage • K/D/A</span></div>
-          <div class="gold-compare">
-            <span style="color:var(--green)">${Math.round(radGold/1000)}K</span>
-            <div class="gold-track"><div class="gold-fill" style="width:${radGoldPct}%"></div></div>
-            <span style="color:var(--red)">${Math.round(direGold/1000)}K</span>
-          </div>
-          ${[0,1,2,3,4].map((i) => {
-            const rp = radByDmg[i], dp = direByDmg[i];
-            if (!rp || !dp) return "";
-            return `<div class="kda-row-web">
-              <div class="dmg-mini"><img src="${esc(heroInfo(rp.hero_id).img)}"/><span>${rp.hero_damage||0}</span></div>
-              <div class="kda-nums">
-                <span style="color:#86efac">${rp.kills}</span><span style="color:#fca5a5">${rp.deaths}</span><span class="kda-div">${rp.assists}</span>
-                <span style="color:#86efac">${dp.kills}</span><span style="color:#fca5a5">${dp.deaths}</span><span>${dp.assists}</span>
-              </div>
-              <div class="dmg-mini"><img src="${esc(heroInfo(dp.hero_id).img)}"/><span>${dp.hero_damage||0}</span></div>
-            </div>`;
-          }).join("")}
-        </div>
-      </div>
-      ${draftHtml}`;
+  // ---- PAGE 2: MOMENTUM, OBJECTIVES & HIGHLIGHTS ----
+  const gAdv = m.radiant_gold_adv || [];
+  const maxRadG = gAdv.length ? Math.max(...gAdv) : 0;
+  const minDireG = gAdv.length ? Math.min(...gAdv) : 0;
+  const peakRadStr = maxRadG > 0 ? `+${fmtK(maxRadG)} (${gAdv.indexOf(maxRadG)}m)` : "0";
+  const peakDireStr = minDireG < 0 ? `+${fmtK(Math.abs(minDireG))} (${gAdv.indexOf(minDireG)}m)` : "0";
+  const lastG = gAdv.length ? gAdv[gAdv.length - 1] : 0;
+  const finalSwing = lastG > 0 ? `${radName} +${fmtK(lastG)}` : lastG < 0 ? `${direName} +${fmtK(Math.abs(lastG))}` : (isFa ? "برابر" : "Even");
 
-    // ---- PAGE 2: MOMENTUM, OBJECTIVES & HIGHLIGHTS ----
-    const gAdv = m.radiant_gold_adv || [];
-    const maxRadG = gAdv.length ? Math.max(...gAdv) : 0;
-    const minDireG = gAdv.length ? Math.min(...gAdv) : 0;
-    const peakRadStr = maxRadG > 0 ? `+${fmtK(maxRadG)} (${gAdv.indexOf(maxRadG)}m)` : "0";
-    const peakDireStr = minDireG < 0 ? `+${fmtK(Math.abs(minDireG))} (${gAdv.indexOf(minDireG)}m)` : "0";
-    const lastG = gAdv.length ? gAdv[gAdv.length - 1] : 0;
-    const finalSwing = lastG > 0 ? `${radName} +${fmtK(lastG)}` : lastG < 0 ? `${direName} +${fmtK(Math.abs(lastG))}` : "Even";
-
-    const objs = [];
-    for (const ob of (m.objectives || [])) {
-      const tp = ob.type || "", ts = fmtTime(ob.time || 0);
-      if (tp === "CHAT_MESSAGE_FIRSTBLOOD") objs.push({ ts, icon: "🩸", text: "First Blood", side: (ob.player_slot||0) < 128 ? "rad" : "dire" });
-      else if (tp === "CHAT_MESSAGE_ROSHAN_KILL") {
-        const s = ob.team === 2 ? "rad" : "dire";
-        objs.push({ ts, icon: "🐉", text: `Roshan slain (${s==="rad"?radName:direName})`, side: s });
-      } else if (tp === "CHAT_MESSAGE_AEGIS") objs.push({ ts, icon: "🛡️", text: "Aegis Picked Up", side: (ob.player_slot||0) < 128 ? "rad" : "dire" });
-      else if (tp === "building_kill" && /rax|tower3|fort/.test(ob.key || "")) {
-        const destRad = (ob.key || "").includes("goodguys");
-        const nice = (ob.key || "").replace("npc_dota_goodguys_", "Rad ").replace("npc_dota_badguys_", "Dire ").replace(/_/g, " ");
-        objs.push({ ts, icon: "🏰", text: nice, side: destRad ? "dire" : "rad" });
-      }
+  const objs = [];
+  for (const ob of (m.objectives || [])) {
+    const tp = ob.type || "", ts = fmtTime(ob.time || 0);
+    if (tp === "CHAT_MESSAGE_FIRSTBLOOD") objs.push({ ts, icon: "🩸", text: isFa ? "فرست بلاد" : "First Blood", side: (ob.player_slot||0) < 128 ? "rad" : "dire" });
+    else if (tp === "CHAT_MESSAGE_ROSHAN_KILL") {
+      const s = ob.team === 2 ? "rad" : "dire";
+      objs.push({ ts, icon: "🐉", text: isFa ? `کشتن Roshan (${s==="rad"?radName:direName})` : `Roshan slain (${s==="rad"?radName:direName})`, side: s });
+    } else if (tp === "CHAT_MESSAGE_AEGIS") objs.push({ ts, icon: "🛡️", text: isFa ? "برداشتن Aegis" : "Aegis Picked Up", side: (ob.player_slot||0) < 128 ? "rad" : "dire" });
+    else if (tp === "building_kill" && /rax|tower3|fort/.test(ob.key || "")) {
+      const destRad = (ob.key || "").includes("goodguys");
+      const nice = (ob.key || "").replace("npc_dota_goodguys_", "Rad ").replace("npc_dota_badguys_", "Dire ").replace(/_/g, " ");
+      objs.push({ ts, icon: "🏰", text: nice, side: destRad ? "dire" : "rad" });
     }
+  }
 
-    const highlights = [];
-    for (const p of m.players) {
-      if (p.multi_kills?.["5"]) highlights.push({ lbl: "🔥 RAMPAGE!", val: `${p.multi_kills["5"]}x Rampage`, p });
-      else if (p.multi_kills?.["4"]) highlights.push({ lbl: "⚡ ULTRA KILL", val: `${p.multi_kills["4"]}x Ultra Kill`, p });
-    }
-    const topDmg = m.players.reduce((a,b) => (b.hero_damage||0) > (a.hero_damage||0) ? b : a, m.players[0]);
-    const topGpm = m.players.reduce((a,b) => (b.gold_per_min||0) > (a.gold_per_min||0) ? b : a, m.players[0]);
-    const topTow = m.players.reduce((a,b) => (b.tower_damage||0) > (a.tower_damage||0) ? b : a, m.players[0]);
-    const topKda = m.players.reduce((a,b) => ((b.kills+b.assists)/Math.max(b.deaths,1)) > ((a.kills+a.assists)/Math.max(a.deaths,1)) ? b : a, m.players[0]);
-    for (const item of [
-      { lbl: "⚔️ Top Hero Damage", val: (topDmg.hero_damage||0).toLocaleString(), p: topDmg },
-      { lbl: "💰 Highest GPM", val: `${topGpm.gold_per_min||0} GPM`, p: topGpm },
-      { lbl: "🏰 Top Tower Damage", val: (topTow.tower_damage||0).toLocaleString(), p: topTow },
-      { lbl: "👑 Best K/D/A", val: `${topKda.kills}/${topKda.deaths}/${topKda.assists}`, p: topKda },
-    ]) { if (highlights.length < 4) highlights.push(item); }
+  const highlights = [];
+  for (const p of m.players) {
+    if (p.multi_kills?.["5"]) highlights.push({ lbl: "🔥 RAMPAGE!", val: `${p.multi_kills["5"]}x Rampage`, p });
+    else if (p.multi_kills?.["4"]) highlights.push({ lbl: "⚡ ULTRA KILL", val: `${p.multi_kills["4"]}x Ultra Kill`, p });
+  }
+  const topDmg = m.players.reduce((a,b) => (b.hero_damage||0) > (a.hero_damage||0) ? b : a, m.players[0]);
+  const topGpm = m.players.reduce((a,b) => (b.gold_per_min||0) > (a.gold_per_min||0) ? b : a, m.players[0]);
+  const topTow = m.players.reduce((a,b) => (b.tower_damage||0) > (a.tower_damage||0) ? b : a, m.players[0]);
+  const topKda = m.players.reduce((a,b) => ((b.kills+b.assists)/Math.max(b.deaths,1)) > ((a.kills+a.assists)/Math.max(a.deaths,1)) ? b : a, m.players[0]);
+  for (const item of [
+    { lbl: isFa ? "⚔️ بیشترین دمیج هیرو" : "⚔️ Top Hero Damage", val: (topDmg.hero_damage||0).toLocaleString(), p: topDmg },
+    { lbl: isFa ? "💰 بالاترین GPM" : "💰 Highest GPM", val: `${topGpm.gold_per_min||0} GPM`, p: topGpm },
+    { lbl: isFa ? "🏰 بیشترین دمیج تاور" : "🏰 Top Tower Damage", val: (topTow.tower_damage||0).toLocaleString(), p: topTow },
+    { lbl: isFa ? "👑 بهترین K/D/A" : "👑 Best K/D/A", val: `${topKda.kills}/${topKda.deaths}/${topKda.assists}`, p: topKda },
+  ]) { if (highlights.length < 4) highlights.push(item); }
 
-    const parseBtn = !gAdv.length
-      ? `<button class="pill-btn accent" id="reqParseBtn" style="margin-top:8px">🔄 Request OpenDota Replay Parse</button>`
-      : "";
+  const parseBtn = !gAdv.length
+    ? `<button class="pill-btn accent" id="reqParseBtn" style="margin-top:8px">${isFa ? "🔄 درخواست آنالیز ریپلی از OpenDota" : "🔄 Request OpenDota Replay Parse"}</button>`
+    : "";
 
-    const page2Html = `
+  const page2Html = `
+    <div class="panel">
+      <div class="panel-title"><span>${isFa ? "برتری گلد (طلایی) و XP (آبی) در طول بازی" : "Net Worth (Gold) &amp; XP (Blue) Advantage Over Time"}</span><span>▲ ${esc(radName)} / ▼ ${esc(direName)}</span></div>
+      ${buildGoldSvg(m.radiant_gold_adv, m.radiant_xp_adv)}
+      ${gAdv.length ? `<div class="peak-row">
+        <span class="peak-tag rad">${isFa ? "اوج" : "Peak"} ${esc(radName)}: ${peakRadStr}</span>
+        <span class="peak-tag">${isFa ? "اختلاف نهایی:" : "Final Swing:"} ${esc(finalSwing)}</span>
+        <span class="peak-tag dire">${isFa ? "اوج" : "Peak"} ${esc(direName)}: ${peakDireStr}</span>
+      </div>` : `<div style="text-align:center">${parseBtn}</div>`}
+    </div>
+    <div class="two-col">
       <div class="panel">
-        <div class="panel-title"><span>Net Worth (Gold) &amp; XP (Blue) Advantage Over Time</span><span>▲ ${esc(radName)} / ▼ ${esc(direName)}</span></div>
-        ${buildGoldSvg(m.radiant_gold_adv, m.radiant_xp_adv)}
-        ${gAdv.length ? `<div class="peak-row">
-          <span class="peak-tag rad">Peak ${esc(radName)}: ${peakRadStr}</span>
-          <span class="peak-tag">Final Swing: ${esc(finalSwing)}</span>
-          <span class="peak-tag dire">Peak ${esc(direName)}: ${peakDireStr}</span>
-        </div>` : `<div style="text-align:center">${parseBtn}</div>`}
+        <div class="panel-title"><span>${isFa ? "آبجکتیوها و رویدادهای کلیدی" : "Key Objectives &amp; Milestones"}</span></div>
+        ${objs.length ? `<div class="obj-grid">${objs.slice(0, 12).map((o) => `<div class="obj-item ${o.side}"><span class="obj-t">${o.ts}</span><span>${o.icon}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.text)}</span></div>`).join("")}</div>`
+          : `<div class="muted" style="padding:18px;text-align:center">${isFa ? "آبجکتیوها پس از آنالیز ریپلی در OpenDota نمایش داده می‌شوند." : "Objectives available after OpenDota replay parse."}</div>`}
       </div>
-      <div class="two-col">
-        <div class="panel">
-          <div class="panel-title"><span>Key Objectives &amp; Milestones</span></div>
-          ${objs.length ? `<div class="obj-grid">${objs.slice(0, 12).map((o) => `<div class="obj-item ${o.side}"><span class="obj-t">${o.ts}</span><span>${o.icon}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.text)}</span></div>`).join("")}</div>`
-            : `<div class="muted" style="padding:18px;text-align:center">Objectives available after OpenDota replay parse.</div>`}
-        </div>
-        <div class="panel">
-          <div class="panel-title"><span>Match Highlights &amp; MVPs</span></div>
-          <div class="hl-grid">
-            ${highlights.map((hl) => `<div class="hl-box">
-              <img src="${esc(heroInfo(hl.p.hero_id).img)}"/>
-              <div style="min-width:0"><div class="hl-lbl">${hl.lbl}</div><div class="hl-val">${esc(hl.val)}</div><div class="muted">${esc(hl.p.name || hl.p.personaname || "Anonymous")}</div></div>
-            </div>`).join("")}
-          </div>
-        </div>
-      </div>`;
-
-    // ---- PAGE 3: LANING, BENCHMARKS & VISION ----
-    const laneSpecs = [["TOP LANE", 3, 1], ["MID LANE", 2, 2], ["BOT LANE", 1, 3]];
-    const lanesHtml = laneSpecs.map(([lname, rr, dr]) => {
-      const rg = radPlayers.filter((p) => p.lane_role === rr);
-      const dg = direPlayers.filter((p) => p.lane_role === dr);
-      const rGold = rg.reduce((s,p) => s + (p.gold_t?.[10] || 0), 0);
-      const dGold = dg.reduce((s,p) => s + (p.gold_t?.[10] || 0), 0);
-      const rLh = rg.reduce((s,p) => s + (p.lh_t?.[10] || 0), 0);
-      const dLh = dg.reduce((s,p) => s + (p.lh_t?.[10] || 0), 0);
-      let cls = "even", wText = "UNPARSED";
-      if (rGold || dGold) {
-        const diff = rGold - dGold;
-        if (diff > 500) { cls = "rad"; wText = `${radName.slice(0,12)} +${diff.toLocaleString()}`; }
-        else if (diff < -500) { cls = "dire"; wText = `${direName.slice(0,12)} +${Math.abs(diff).toLocaleString()}`; }
-        else { cls = "even"; wText = "EVEN"; }
-      }
-      return `<div class="lane-box">
-        <div class="lane-top"><span>${lname}</span><span class="lane-pill ${cls}">${esc(wText)}</span></div>
-        <div class="lane-mid">
-          <div class="lane-h">${rg.slice(0,3).map((p)=>`<img src="${esc(heroInfo(p.hero_id).img)}"/>`).join("")}</div>
-          <div style="text-align:center;font-size:11px;font-weight:800">
-            <div><span style="color:var(--green)">${rGold?fmtK(rGold):"—"}</span> vs <span style="color:var(--red)">${dGold?fmtK(dGold):"—"}</span></div>
-            <div class="muted" style="font-size:10px">LH ${rLh} - ${dLh}</div>
-          </div>
-          <div class="lane-h">${dg.slice(0,3).map((p)=>`<img src="${esc(heroInfo(p.hero_id).img)}"/>`).join("")}</div>
-        </div>
-      </div>`;
-    }).join("");
-
-    const wardDots = [];
-    for (const p of m.players) {
-      const isRad = p.player_slot < 128;
-      const side = isRad ? "rad" : "dire";
-      const obsCol = isRad ? "#4ade80" : "#f87171";
-      const senCol = isRad ? "#38bdf8" : "#f472b6";
-      for (const w of (p.obs_log || []).slice(0, 15)) {
-        if (w.x != null && w.y != null) {
-          wardDots.push({
-            x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
-            y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
-            color: obsCol,
-            kind: "obs",
-            side,
-          });
-        }
-      }
-      for (const w of (p.sen_log || []).slice(0, 10)) {
-        if (w.x != null && w.y != null) {
-          wardDots.push({
-            x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
-            y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
-            color: senCol,
-            kind: "sen",
-            side,
-          });
-        }
-      }
-    }
-    const sumF = (arr, fn) => arr.reduce((s,p) => s + (fn(p) || 0), 0);
-    const supRows = m.players.slice().sort((a,b) =>
-      ((b.obs_placed||0)*4 + (b.sen_placed||0)*2 + (b.hero_healing||0)/500 + (b.stuns||0)/10) -
-      ((a.obs_placed||0)*4 + (a.sen_placed||0)*2 + (a.hero_healing||0)/500 + (a.stuns||0)/10)
-    ).slice(0, 6);
-
-    const page3Html = `
       <div class="panel">
-        <div class="panel-title"><span>10-Minute Laning Phase Breakdown</span><span>Gold @ 10m &amp; LH @ 10m</span></div>
-        <div class="lanes-3">${lanesHtml}</div>
-      </div>
-      <div class="two-col">
-        <div class="panel">
-          <div class="panel-title"><span>Hero Performance Benchmarks (Percentiles)</span><span>GPM • DMG • LH/m • KPM</span></div>
-          ${m.players.map((p) => {
-            const bm = p.benchmarks || {};
-            const vals = [
-              ["GPM", Math.round(bm.gold_per_min?.raw||0), Math.round((bm.gold_per_min?.pct||0)*100)],
-              ["DMG", Math.round(bm.hero_damage_per_min?.raw||0), Math.round((bm.hero_damage_per_min?.pct||0)*100)],
-              ["LH/m", (bm.last_hits_per_min?.raw||0).toFixed(1), Math.round((bm.last_hits_per_min?.pct||0)*100)],
-              ["KPM", (bm.kills_per_min?.raw||0).toFixed(2), Math.round((bm.kills_per_min?.pct||0)*100)],
-            ];
-            const avg = Math.round(vals.reduce((s,v)=>s+v[2],0)/4);
-            const barCol = (pct) => pct >= 85 ? "#fbbf24" : pct >= 60 ? "#4ade80" : "#64748b";
-            return `<div class="bench-row-web ${p.player_slot>=128?"dire":""}">
-              <div class="list-left"><img src="${esc(heroInfo(p.hero_id).img)}" style="width:36px;height:22px"/><span style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||p.personaname||"Anon")}</span></div>
-              ${vals.map(([k,raw,pct]) => `<div><div style="display:flex;justify-content:space-between;font-size:10px"><span>${raw}</span><span style="color:${barCol(pct)};font-weight:800">${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${barCol(pct)}"></div></div></div>`).join("")}
-              <div class="bench-avg">${avg}%</div>
-            </div>`;
-          }).join("")}
-        </div>
-        <div class="panel">
-          <div class="panel-title"><span>Support, Vision &amp; Ward Map</span><span>Obs / Sen / Dewards / Stacks</span></div>
-          <div class="vision-top-grid">
-            <div class="minimap-wrap" style="max-width:190px">${buildMinimapSvg(m, wardDots)}</div>
-            <div class="vision-stats-4">
-              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">OBS PLACED</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.obs_placed)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.obs_placed)}</span></div></div>
-              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">SENTRIES</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.sen_placed)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.sen_placed)}</span></div></div>
-              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">DEWARDS</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>(p.observer_kills||0)+(p.sentry_kills||0))}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>(p.observer_kills||0)+(p.sentry_kills||0))}</span></div></div>
-              <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">STACKS</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.camps_stacked)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.camps_stacked)}</span></div></div>
-            </div>
-          </div>
-          ${supRows.map((p) => `<div class="list-row" style="border-left:3px solid ${p.player_slot<128?"var(--green)":"var(--red)"};font-size:11.5px">
-            <div class="list-left"><img src="${esc(heroInfo(p.hero_id).img)}" style="width:34px;height:20px"/><span style="font-weight:800">${esc(p.name||p.personaname||"Anon")}</span></div>
-            <div style="display:flex;gap:12px;font-weight:800">
-              <span style="color:#fde047">${p.obs_placed||0}/${p.sen_placed||0}</span>
-              <span style="color:var(--cyan)">${(p.observer_kills||0)+(p.sentry_kills||0)} dw</span>
-              <span style="color:var(--green)">${fmtK(p.hero_healing||0)} heal</span>
-              <span>${Math.round(p.stuns||0)}s</span>
-            </div>
+        <div class="panel-title"><span>${isFa ? "برترین‌های مسابقه (MVPs)" : "Match Highlights &amp; MVPs"}</span></div>
+        <div class="hl-grid">
+          ${highlights.map((hl) => `<div class="hl-box">
+            <img src="${esc(heroInfo(hl.p.hero_id).img)}"/>
+            <div style="min-width:0"><div class="hl-lbl">${hl.lbl}</div><div class="hl-val">${esc(hl.val)}</div><div class="muted">${esc(hl.p.name || hl.p.personaname || "Anonymous")}</div></div>
           </div>`).join("")}
         </div>
-      </div>`;
-
-    // ---- PAGE 4: MAJOR ITEM TIMINGS ----
-    const renderTimings = (group, isDire) => group.map((p) => {
-      const seen = new Set(), items = [];
-      for (const entry of (p.purchase_log || [])) {
-        const k = (entry.key || "").trim();
-        if (!k || k.startsWith("recipe_") || IGNORED_TIMELINE_ITEMS.has(k) || seen.has(k)) continue;
-        seen.add(k);
-        const src = itemImgByKey(k);
-        if (src) items.push({ src, min: Math.max(0, Math.floor((entry.time || 0) / 60)) });
-        if (items.length >= 12) break;
-      }
-      return `<div class="timing-row ${isDire ? "dire" : ""}">
-        <div class="list-left">
-          <img src="${esc(heroInfo(p.hero_id).img)}"/>
-          <div style="min-width:0"><div style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||p.personaname||"Anon")}</div><div class="muted">NW ${fmtK(p.net_worth||p.total_gold||0)} • GPM ${p.gold_per_min}</div></div>
-        </div>
-        <div class="timing-strip">
-          ${items.length ? items.map((it, idx) => `<div class="t-node"><img src="${esc(it.src)}"/><span>${it.min}m</span></div>${idx < items.length - 1 ? '<span class="t-arrow">›</span>' : ""}`).join("")
-            : `<span class="muted">Purchase log available after OpenDota replay parse</span>`}
-        </div>
-      </div>`;
-    }).join("");
-
-    const page4Html = `
-      <div class="panel">
-        <div class="panel-title"><span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)} — Major Item Timings</span></div>
-        ${renderTimings(radPlayers, false)}
-        <div class="panel-title" style="margin-top:14px"><span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)} — Major Item Timings</span></div>
-        ${renderTimings(direPlayers, true)}
-      </div>`;
-
-    el.innerHTML = `
-      <div class="match-banner">
-        <div class="mb-side">
-          <div class="mb-score rad">${m.radiant_score}</div>
-          ${teamLogoHtml(radLogo, radName, "lg")}
-          <div class="mb-name rad">${esc(radName)}</div>
-        </div>
-        <div class="mb-center">
-          <div class="mb-league">${tourLogoHtml(m.league?.name || "", "xs")}<span>${esc(m.league?.name || "DOTA 2 MATCH")}</span></div>
-          <div class="mb-dur">⏱ ${fmtTime(m.duration)}</div>
-          <div class="mb-win">🏆 WINNER: ${esc(m.radiant_win ? radName : direName)} &bull; ID ${m.match_id}</div>
-        </div>
-        <div class="mb-side dire">
-          <div class="mb-name dire">${esc(direName)}</div>
-          ${teamLogoHtml(direLogo, direName, "lg")}
-          <div class="mb-score dire">${m.dire_score}</div>
-        </div>
       </div>
+    </div>`;
 
-      <div class="match-subtabs">
-        <button class="subtab-btn active" data-mp="1">1. 📋 Scorecard</button>
-        <button class="subtab-btn" data-mp="2">2. 📈 Momentum &amp; Objectives</button>
-        <button class="subtab-btn" data-mp="3">3. 🎯 Laning, Benchmarks &amp; Vision</button>
-        <button class="subtab-btn" data-mp="4">4. ⏱️ Item Timings</button>
-        <button class="subtab-btn" data-mp="all">📚 All 4 Pages</button>
+  // ---- PAGE 3: LANING, BENCHMARKS & VISION ----
+  const laneSpecs = [
+    [isFa ? "تاپ لین" : "TOP LANE", 3, 1],
+    [isFa ? "مید لین" : "MID LANE", 2, 2],
+    [isFa ? "بات لین" : "BOT LANE", 1, 3],
+  ];
+  const lanesHtml = laneSpecs.map(([lname, rr, dr]) => {
+    const rg = radPlayers.filter((p) => p.lane_role === rr);
+    const dg = direPlayers.filter((p) => p.lane_role === dr);
+    const rGold = rg.reduce((s,p) => s + (p.gold_t?.[10] || 0), 0);
+    const dGold = dg.reduce((s,p) => s + (p.gold_t?.[10] || 0), 0);
+    const rLh = rg.reduce((s,p) => s + (p.lh_t?.[10] || 0), 0);
+    const dLh = dg.reduce((s,p) => s + (p.lh_t?.[10] || 0), 0);
+    let cls = "even", wText = isFa ? "آنالیز نشده" : "UNPARSED";
+    if (rGold || dGold) {
+      const diff = rGold - dGold;
+      if (diff > 500) { cls = "rad"; wText = `${radName.slice(0,12)} +${diff.toLocaleString()}`; }
+      else if (diff < -500) { cls = "dire"; wText = `${direName.slice(0,12)} +${Math.abs(diff).toLocaleString()}`; }
+      else { cls = "even"; wText = isFa ? "برابر" : "EVEN"; }
+    }
+    return `<div class="lane-box">
+      <div class="lane-top"><span>${lname}</span><span class="lane-pill ${cls}">${esc(wText)}</span></div>
+      <div class="lane-mid">
+        <div class="lane-h">${rg.slice(0,3).map((p)=>`<img src="${esc(heroInfo(p.hero_id).img)}"/>`).join("")}</div>
+        <div style="text-align:center;font-size:11px;font-weight:800">
+          <div><span style="color:var(--green)">${rGold?fmtK(rGold):"—"}</span> vs <span style="color:var(--red)">${dGold?fmtK(dGold):"—"}</span></div>
+          <div class="muted" style="font-size:10px">LH ${rLh} - ${dLh}</div>
+        </div>
+        <div class="lane-h">${dg.slice(0,3).map((p)=>`<img src="${esc(heroInfo(p.hero_id).img)}"/>`).join("")}</div>
       </div>
+    </div>`;
+  }).join("");
 
-      <div class="match-page active" data-mp-panel="1">${page1Html}</div>
-      <div class="match-page" data-mp-panel="2">${page2Html}</div>
-      <div class="match-page" data-mp-panel="3">${page3Html}</div>
-      <div class="match-page" data-mp-panel="4">${page4Html}</div>`;
-
-    el.querySelectorAll(".subtab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.dataset.mp;
-        el.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        el.querySelectorAll(".match-page").forEach((p) => {
-          p.classList.toggle("active", target === "all" || p.dataset.mpPanel === target);
+  const wardDots = [];
+  for (const p of m.players) {
+    const isRad = p.player_slot < 128;
+    const side = isRad ? "rad" : "dire";
+    const obsCol = isRad ? "#4ade80" : "#f87171";
+    const senCol = isRad ? "#38bdf8" : "#f472b6";
+    for (const w of (p.obs_log || []).slice(0, 15)) {
+      if (w.x != null && w.y != null) {
+        wardDots.push({
+          x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
+          y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+          color: obsCol,
+          kind: "obs",
+          side,
         });
+      }
+    }
+    for (const w of (p.sen_log || []).slice(0, 10)) {
+      if (w.x != null && w.y != null) {
+        wardDots.push({
+          x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
+          y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+          color: senCol,
+          kind: "sen",
+          side,
+        });
+      }
+    }
+  }
+  const sumF = (arr, fn) => arr.reduce((s,p) => s + (fn(p) || 0), 0);
+  const supRows = m.players.slice().sort((a,b) =>
+    ((b.obs_placed||0)*4 + (b.sen_placed||0)*2 + (b.hero_healing||0)/500 + (b.stuns||0)/10) -
+    ((a.obs_placed||0)*4 + (a.sen_placed||0)*2 + (a.hero_healing||0)/500 + (a.stuns||0)/10)
+  ).slice(0, 6);
+
+  const page3Html = `
+    <div class="panel">
+      <div class="panel-title"><span>${isFa ? "تحلیل فاز لاینینگ (دقیقه ۱۰)" : "10-Minute Laning Phase Breakdown"}</span><span>${isFa ? "گلد و LH در دقیقه ۱۰" : "Gold @ 10m &amp; LH @ 10m"}</span></div>
+      <div class="lanes-3">${lanesHtml}</div>
+    </div>
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-title"><span>${isFa ? "بنچمارک عملکرد هیروها (صدک)" : "Hero Performance Benchmarks (Percentiles)"}</span><span>GPM • DMG • LH/m • KPM</span></div>
+        ${m.players.map((p) => {
+          const bm = p.benchmarks || {};
+          const vals = [
+            ["GPM", Math.round(bm.gold_per_min?.raw||0), Math.round((bm.gold_per_min?.pct||0)*100)],
+            ["DMG", Math.round(bm.hero_damage_per_min?.raw||0), Math.round((bm.hero_damage_per_min?.pct||0)*100)],
+            ["LH/m", (bm.last_hits_per_min?.raw||0).toFixed(1), Math.round((bm.last_hits_per_min?.pct||0)*100)],
+            ["KPM", (bm.kills_per_min?.raw||0).toFixed(2), Math.round((bm.kills_per_min?.pct||0)*100)],
+          ];
+          const avg = Math.round(vals.reduce((s,v)=>s+v[2],0)/4);
+          const barCol = (pct) => pct >= 85 ? "#fbbf24" : pct >= 60 ? "#4ade80" : "#64748b";
+          return `<div class="bench-row-web ${p.player_slot>=128?"dire":""}">
+            <div class="list-left"><img src="${esc(heroInfo(p.hero_id).img)}" style="width:36px;height:22px"/><span style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||p.personaname||"Anon")}</span></div>
+            ${vals.map(([k,raw,pct]) => `<div><div style="display:flex;justify-content:space-between;font-size:10px"><span>${raw}</span><span style="color:${barCol(pct)};font-weight:800">${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${barCol(pct)}"></div></div></div>`).join("")}
+            <div class="bench-avg">${avg}%</div>
+          </div>`;
+        }).join("")}
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span>${isFa ? "ساپورت، ویژن و نقشه واردها" : "Support, Vision &amp; Ward Map"}</span><span>${isFa ? "آبزرور / سنتری / دی‌وارد / استک" : "Obs / Sen / Dewards / Stacks"}</span></div>
+        <div class="vision-top-grid">
+          <div class="minimap-wrap" style="max-width:190px">${buildMinimapSvg(m, wardDots)}</div>
+          <div class="vision-stats-4">
+            <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">${isFa ? "وارد آبزرور" : "OBS PLACED"}</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.obs_placed)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.obs_placed)}</span></div></div>
+            <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">${isFa ? "وارد سنتری" : "SENTRIES"}</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.sen_placed)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.sen_placed)}</span></div></div>
+            <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">${isFa ? "دی‌وارد" : "DEWARDS"}</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>(p.observer_kills||0)+(p.sentry_kills||0))}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>(p.observer_kills||0)+(p.sentry_kills||0))}</span></div></div>
+            <div class="v-card"><div class="muted" style="font-size:10px;font-weight:800">${isFa ? "استک کمپ" : "STACKS"}</div><div style="font-size:15px;font-weight:900;margin-top:3px"><span style="color:var(--green)">${sumF(radPlayers,p=>p.camps_stacked)}</span> / <span style="color:var(--red)">${sumF(direPlayers,p=>p.camps_stacked)}</span></div></div>
+          </div>
+        </div>
+        ${supRows.map((p) => `<div class="list-row" style="border-inline-start:3px solid ${p.player_slot<128?"var(--green)":"var(--red)"};font-size:11.5px">
+          <div class="list-left"><img src="${esc(heroInfo(p.hero_id).img)}" style="width:34px;height:20px"/><span style="font-weight:800">${esc(p.name||p.personaname||"Anon")}</span></div>
+          <div style="display:flex;gap:12px;font-weight:800">
+            <span style="color:#fde047">${p.obs_placed||0}/${p.sen_placed||0}</span>
+            <span style="color:var(--cyan)">${(p.observer_kills||0)+(p.sentry_kills||0)} ${isFa ? "دی‌وارد" : "dw"}</span>
+            <span style="color:var(--green)">${fmtK(p.hero_healing||0)} ${isFa ? "هیل" : "heal"}</span>
+            <span>${Math.round(p.stuns||0)}s</span>
+          </div>
+        </div>`).join("")}
+      </div>
+    </div>`;
+
+  // ---- PAGE 4: MAJOR ITEM TIMINGS ----
+  const renderTimings = (group, isDire) => group.map((p) => {
+    const seen = new Set(), items = [];
+    for (const entry of (p.purchase_log || [])) {
+      const k = (entry.key || "").trim();
+      if (!k || k.startsWith("recipe_") || IGNORED_TIMELINE_ITEMS.has(k) || seen.has(k)) continue;
+      seen.add(k);
+      const src = itemImgByKey(k);
+      if (src) items.push({ src, min: Math.max(0, Math.floor((entry.time || 0) / 60)) });
+      if (items.length >= 12) break;
+    }
+    return `<div class="timing-row ${isDire ? "dire" : ""}">
+      <div class="list-left">
+        <img src="${esc(heroInfo(p.hero_id).img)}"/>
+        <div style="min-width:0"><div style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name||p.personaname||"Anon")}</div><div class="muted">NW ${fmtK(p.net_worth||p.total_gold||0)} • GPM ${p.gold_per_min}</div></div>
+      </div>
+      <div class="timing-strip ltr-lock">
+        ${items.length ? items.map((it, idx) => `<div class="t-node"><img src="${esc(it.src)}"/><span>${it.min}m</span></div>${idx < items.length - 1 ? '<span class="t-arrow">›</span>' : ""}`).join("")
+          : `<span class="muted">${isFa ? "تایمینگ آیتم‌ها پس از آنالیز ریپلی در OpenDota در دسترس است." : "Purchase log available after OpenDota replay parse"}</span>`}
+      </div>
+    </div>`;
+  }).join("");
+
+  const page4Html = `
+    <div class="panel">
+      <div class="panel-title"><span class="team-head-title" style="color:var(--green)">${teamLogoHtml(radLogo, radName, "sm")} ${esc(radName)} — ${isFa ? "تایمینگ آیتم‌های اصلی" : "Major Item Timings"}</span></div>
+      ${renderTimings(radPlayers, false)}
+      <div class="panel-title" style="margin-top:14px"><span class="team-head-title" style="color:var(--red)">${teamLogoHtml(direLogo, direName, "sm")} ${esc(direName)} — ${isFa ? "تایمینگ آیتم‌های اصلی" : "Major Item Timings"}</span></div>
+      ${renderTimings(direPlayers, true)}
+    </div>`;
+
+  el.innerHTML = `
+    <div class="match-banner">
+      <div class="mb-side">
+        <div class="mb-score rad">${m.radiant_score}</div>
+        ${teamLogoHtml(radLogo, radName, "lg")}
+        <div class="mb-name rad">${esc(radName)}</div>
+      </div>
+      <div class="mb-center">
+        <div class="mb-league">${tourLogoHtml(m.league?.name || "", "xs")}<span>${esc(m.league?.name || (isFa ? "مسابقه Dota 2" : "DOTA 2 MATCH"))}</span></div>
+        <div class="mb-dur">⏱ ${fmtTime(m.duration)}</div>
+        <div class="mb-win">🏆 ${isFa ? "برنده:" : "WINNER:"} ${esc(m.radiant_win ? radName : direName)} &bull; ID ${m.match_id}</div>
+      </div>
+      <div class="mb-side dire">
+        <div class="mb-name dire">${esc(direName)}</div>
+        ${teamLogoHtml(direLogo, direName, "lg")}
+        <div class="mb-score dire">${m.dire_score}</div>
+      </div>
+    </div>
+
+    <div class="match-subtabs">
+      <button class="subtab-btn ${prevPanel === "1" ? "active" : ""}" data-mp="1">${isFa ? "۱. 📋 اسکورکارد" : "1. 📋 Scorecard"}</button>
+      <button class="subtab-btn ${prevPanel === "2" ? "active" : ""}" data-mp="2">${isFa ? "۲. 📈 نمودار و آبجکتیوها" : "2. 📈 Momentum &amp; Objectives"}</button>
+      <button class="subtab-btn ${prevPanel === "3" ? "active" : ""}" data-mp="3">${isFa ? "۳. 🎯 لاین‌ها، بنچمارک و ویژن" : "3. 🎯 Laning, Benchmarks &amp; Vision"}</button>
+      <button class="subtab-btn ${prevPanel === "4" ? "active" : ""}" data-mp="4">${isFa ? "۴. ⏱️ تایمینگ آیتم‌ها" : "4. ⏱️ Item Timings"}</button>
+      <button class="subtab-btn ${prevPanel === "all" ? "active" : ""}" data-mp="all">${isFa ? "📚 هر ۴ صفحه" : "📚 All 4 Pages"}</button>
+    </div>
+
+    <div class="match-page ${prevPanel === "1" || prevPanel === "all" ? "active" : ""}" data-mp-panel="1">${page1Html}</div>
+    <div class="match-page ${prevPanel === "2" || prevPanel === "all" ? "active" : ""}" data-mp-panel="2">${page2Html}</div>
+    <div class="match-page ${prevPanel === "3" || prevPanel === "all" ? "active" : ""}" data-mp-panel="3">${page3Html}</div>
+    <div class="match-page ${prevPanel === "4" || prevPanel === "all" ? "active" : ""}" data-mp-panel="4">${page4Html}</div>`;
+
+  el.querySelectorAll(".subtab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.mp;
+      el.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      el.querySelectorAll(".match-page").forEach((p) => {
+        p.classList.toggle("active", target === "all" || p.dataset.mpPanel === target);
       });
     });
+  });
 
-    const parseTrigger = el.querySelector("#reqParseBtn");
-    if (parseTrigger) {
-      parseTrigger.addEventListener("click", async () => {
-        parseTrigger.textContent = "⏳ Parse requested on OpenDota... refresh in ~1 min";
-        parseTrigger.disabled = true;
-        fetch(`https://api.opendota.com/api/request/${matchId}`, { method: "POST" }).catch(() => {});
-      });
-    }
-  } catch (err) {
-    el.innerHTML = `<div class="loading">Failed to analyze match: ${esc(err.message)}</div>`;
+  const parseTrigger = el.querySelector("#reqParseBtn");
+  if (parseTrigger) {
+    parseTrigger.addEventListener("click", async () => {
+      parseTrigger.textContent = isFa ? "⏳ درخواست آنالیز ثبت شد... حدود ۱ دقیقه بعد بروزرسانی کنید" : "⏳ Parse requested on OpenDota... refresh in ~1 min";
+      parseTrigger.disabled = true;
+      fetch(`https://api.opendota.com/api/request/${matchId}`, { method: "POST" }).catch(() => {});
+    });
   }
+}
+
+/* ================= MOBILE TOUCH-HOVER (ZERO STICKY HOVER!) ================= */
+
+function initMobileTouchHover() {
+  const INTERACTIVE_SEL =
+    ".hero-tile, .hero-clickable, .ts-card, .tp-card, .list-row.clickable, .lp-match-row.clickable, .rank-pill, .hn-pill, .subtab-btn, .td-team-chip, .bm-game-pill";
+  let activeEl = null;
+
+  const clearHover = () => {
+    if (activeEl) {
+      activeEl.classList.remove("touch-hover");
+      activeEl = null;
+    }
+  };
+
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      clearHover();
+      const target = e.target?.closest?.(INTERACTIVE_SEL);
+      if (target) {
+        activeEl = target;
+        activeEl.classList.add("touch-hover");
+      }
+    },
+    { passive: true }
+  );
+  document.addEventListener("touchmove", clearHover, { passive: true });
+  document.addEventListener("touchend", () => setTimeout(clearHover, 120), { passive: true });
+  document.addEventListener("touchcancel", clearHover, { passive: true });
 }
 
 /* ================= BOOTSTRAP ================= */
@@ -2394,7 +2516,8 @@ async function init() {
   document.getElementById("langBtn").addEventListener("click", () => {
     STATE.lang = STATE.lang === "en" ? "fa" : "en";
     localStorage.setItem("d2mt_lang", STATE.lang);
-    applyLang();
+    initMobileTouchHover();
+  applyLang();
   });
   document.getElementById("brandHome")?.addEventListener("click", () => switchTab("meta"));
   document.getElementById("heroDetailBackBtn")?.addEventListener("click", () => {
@@ -2451,6 +2574,7 @@ async function init() {
     }
   });
 
+  initMobileTouchHover();
   applyLang();
 
   try {
