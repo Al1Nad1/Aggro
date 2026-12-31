@@ -370,7 +370,7 @@
       <div class="pos-head">
         <span class="pos-tag">{{ col.code }}</span>
         <span class="pos-name">{{ col.title }}</span>
-        <span class="pos-icon">{{ col.icon }}</span>
+        <span class="pos-icon">{% if col.role_icon_uri %}<img src="{{ col.role_icon_uri }}" style="width:20px;height:20px;object-fit:contain;display:block;"/>{% else %}{{ col.icon }}{% endif %}</span>
       </div>
 
       {% if col.top1 %}

@@ -939,6 +939,10 @@ class ScorecardRenderer:
                     "rest": pos_entries[1:5],
                 })
 
+        for p_item in positions_ctx:
+            r_svg = PROJECT_ROOT / "docs" / "assets" / "roles" / f"pos{p_item['pos']}.svg"
+            p_item["role_icon_uri"] = _file_uri(str(r_svg)) if r_svg.exists() else ""
+
         medal_file = PROJECT_ROOT / "docs" / "assets" / "ranks" / f"{rank['key']}.png"
         rank_medal_uri = _file_uri(str(medal_file)) if medal_file.exists() else ""
 

@@ -120,6 +120,11 @@ function itemImg(id) {
   return key ? `${STATE.constants.cdn_item_base}/${key}.png` : "";
 }
 
+function roleIconHtml(pos, cls = "") {
+  if (!pos || pos < 1 || pos > 5) return "";
+  return `<img class="role-icon ${cls}" src="./assets/roles/pos${pos}.svg" alt="POS ${pos}" />`;
+}
+
 function teamLogoHtml(url, name, sizeClass = "") {
   const initials = (name || "T")
     .split(/\s+/)
@@ -218,7 +223,7 @@ function renderMetaRank(rankKey) {
   const mobPosEl = document.getElementById("metaMobilePosTabs");
   if (mobPosEl) {
     mobPosEl.innerHTML = (r.positions || [])
-      .map((col) => `<button class="mob-pos-btn ${col.pos === STATE.mobileMetaPos ? "active" : ""}" style="--col-accent:${col.accent}" data-mpos="${col.pos}">${esc(col.code)}</button>`)
+      .map((col) => `<button class="mob-pos-btn ${col.pos === STATE.mobileMetaPos ? "active" : ""}" style="--col-accent:${col.accent}" data-mpos="${col.pos}">${roleIconHtml(col.pos, "sm")}<span>${esc(col.code)}</span></button>`)
       .join("");
     mobPosEl.querySelectorAll(".mob-pos-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -245,7 +250,7 @@ function renderMetaRank(rankKey) {
         <div class="pos-head">
           <span class="pos-tag">${esc(col.code)}</span>
           <span class="pos-title">${esc(col.title)}</span>
-          <span>${col.icon}</span>
+          ${roleIconHtml(col.pos, "lg")}
         </div>
         ${top1 ? `<div class="top1-card hero-clickable" data-hid="${top1.id}" data-pos="${col.pos}">
           <div class="top1-img-box"><img src="${esc(top1.img)}" alt="${esc(top1.name)}" /></div>
@@ -351,7 +356,7 @@ function renderHeroDetailPage(heroId, pos) {
             .map((p) => {
               const rm = roleMap[p];
               const extra = rm ? ` • ${rm.wr}% (${Math.round(rm.share)}%)` : "";
-              return `<button class="hb-pos-btn tabular-nums ${p === pos ? "active" : ""}" data-p="${p}">${POS_NAMES[p] || `POS ${p}`}${extra}</button>`;
+              return `<button class="hb-pos-btn tabular-nums ${p === pos ? "active" : ""}" data-p="${p}">${roleIconHtml(p, "sm")}<span>${POS_NAMES[p] || `POS ${p}`}${extra}</span></button>`;
             })
             .join("")}
         </div>
@@ -565,10 +570,10 @@ function renderHeroesExplorer() {
     });
   });
 
-  // 3. Dota 2 Roles (All + Pos 1-5)
+  // 3. Dota 2 Roles (All + Pos 1-5 with official role icons)
   const roleEl = document.getElementById("heroRoleFilters");
   roleEl.innerHTML = ROLE_FILTER_DEFS.map(
-    (rf) => `<button class="hn-pill ${STATE.heroFilterRole === rf.pos ? "active" : ""}" data-rpos="${rf.pos}">${DOTA_ROLE_SVGS[rf.pos]}<span>${isFa ? rf.fa : rf.label}</span></button>`
+    (rf) => `<button class="hn-pill ${STATE.heroFilterRole === rf.pos ? "active" : ""}" data-rpos="${rf.pos}">${rf.pos === 0 ? DOTA_ROLE_SVGS[0] : roleIconHtml(rf.pos, "sm")}<span>${isFa ? rf.fa : rf.label}</span></button>`
   ).join("");
   roleEl.querySelectorAll(".hn-pill").forEach((btn) => {
     btn.addEventListener("click", () => {

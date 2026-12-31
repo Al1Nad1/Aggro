@@ -311,6 +311,9 @@ body {
   border-radius: var(--radius-xs);
 }
 .pos-title { font-size: 12px; font-weight: 800; color: var(--text-primary); }
+.role-icon { width: 18px; height: 18px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; }
+.role-icon.sm { width: 16px; height: 16px; }
+.role-icon.lg { width: 22px; height: 22px; }
 
 /* Full Uncropped 16:9 Featured #1 Hero Card */
 .top1-card {
@@ -409,12 +412,12 @@ body {
   background: var(--bg-surface-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 10px 12px;
   margin-bottom: 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 18px;
+  gap: 10px 12px;
 }
 .hn-group { display: flex; align-items: center; gap: 8px; }
 .hn-label {
@@ -479,9 +482,9 @@ body {
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 6px 11px;
+  padding: 6px 10px;
   font-size: 13px;
-  width: 190px;
+  width: 158px;
   outline: none;
 }
 .hn-search input:focus { border-color: var(--brand-cerulean); box-shadow: var(--focus-ring); }
@@ -627,6 +630,9 @@ body {
 
 .hb-pos-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .hb-pos-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   padding: 5px 11px;
@@ -639,9 +645,10 @@ body {
 }
 .hb-pos-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
 .hb-pos-btn.active {
-  color: var(--text-inverse);
-  background: var(--brand-cerulean);
+  color: var(--brand-cerulean);
+  background: var(--brand-cerulean-tint);
   border-color: var(--brand-cerulean);
+  box-shadow: var(--glow-cerulean);
 }
 
 .hd-body { display: flex; flex-direction: column; gap: 14px; }
@@ -1160,11 +1167,14 @@ body {
     border: 1px solid var(--border-subtle);
     border-top: 2px solid var(--col-accent);
     border-radius: var(--radius-xs);
-    padding: 6px 2px;
-    font-size: 10.5px;
+    padding: 5px 2px;
+    font-size: 10px;
     font-weight: 800;
     cursor: pointer;
-    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
   }
   .mob-pos-btn.active {
     background: var(--brand-cerulean-tint);
