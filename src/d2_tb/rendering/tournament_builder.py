@@ -12,6 +12,32 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 SERIES_TYPE_MAP = {0: "Bo1", 1: "Bo3", 2: "Bo5", 3: "Bo2"}
 
+TOURNAMENT_LOGO_PATTERNS = [
+    ("dreamleague", "dreamleague"),
+    ("blast", "blast_slam"),
+    ("1win", "1win"),
+    ("fissure", "fissure"),
+    ("pari universe", "fissure"),
+    ("wallachia", "pgl_wallachia"),
+    ("pgl", "pgl_wallachia"),
+    ("the international", "ti"),
+    ("esports world cup", "ewc"),
+    ("esl one", "esl_one"),
+    ("esl ", "esl_one"),
+    ("clavision", "clavision"),
+    ("dota pit", "clavision"),
+    ("betboom", "betboom"),
+    ("riyadh", "riyadh"),
+]
+
+
+def resolve_tournament_logo_slug(league_name: str) -> str:
+    low = (league_name or "").lower()
+    for needle, slug in TOURNAMENT_LOGO_PATTERNS:
+        if needle in low:
+            return slug
+    return ""
+
 
 def fetch_leagues_hero_stats(league_ids: List[int]) -> Dict[int, List[Dict[str, Any]]]:
     """Fetches complete pick/ban/win hero statistics for multiple leagues in one SQL query."""

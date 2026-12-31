@@ -110,6 +110,7 @@ const STATE = {
   activeTourId: null,
   activeTourSubtab: "bracket",
   tourSeriesStage: "all",
+  tourSelectedTeam: "",
   tourSeriesQuery: "",
   tourHeroSort: "contested",
   currentTab: "meta",
@@ -160,6 +161,36 @@ function aghsHudHtml(hasScepter, hasShard, cls = "") {
     ? "Aghanim's Shard"
     : "No Aghanim's Upgrade";
   return `<span class="aghs-hud ${state !== "none" ? "active" : ""} ${cls}" title="${tip}"><img src="./assets/aghs/${state}.png" alt="${tip}" /></span>`;
+}
+
+const TOUR_LOGO_RULES = [
+  [/dreamleague/i, "dreamleague"],
+  [/blast/i, "blast_slam"],
+  [/1win/i, "1win"],
+  [/fissure|pari universe/i, "fissure"],
+  [/wallachia|pgl/i, "pgl_wallachia"],
+  [/the international/i, "ti"],
+  [/esports world cup/i, "ewc"],
+  [/esl\b|esl one/i, "esl_one"],
+  [/clavision|dota pit/i, "clavision"],
+  [/betboom/i, "betboom"],
+  [/riyadh/i, "riyadh"],
+];
+
+function tournamentLogoPath(name) {
+  const s = String(name || "");
+  for (const [re, slug] of TOUR_LOGO_RULES) {
+    if (re.test(s)) return `./assets/tournaments/${slug}.png`;
+  }
+  return "";
+}
+
+function tourLogoHtml(name, sizeClass = "") {
+  const src = tournamentLogoPath(name);
+  if (src) {
+    return `<span class="tour-logo-box ${sizeClass}"><img class="tour-logo" src="${src}" alt="${esc(name)}" /></span>`;
+  }
+  return `<span class="tour-logo-box fallback ${sizeClass}">🏆</span>`;
 }
 
 function teamLogoHtml(url, name, sizeClass = "") {
@@ -768,7 +799,7 @@ function renderProFeed(filter = "") {
               .map(
                 (m) => `<div class="lp-match-row">
                   <div class="lp-team-side left">${teamLogoHtml(m.radiant_logo, m.radiant_name)}<span class="lp-team-name">${esc(m.radiant_name)}</span></div>
-                  <div class="lp-mid"><span class="lp-mid-live">● LIVE</span><div class="pro-live-lg">${esc(m.league_name)}</div></div>
+                  <div class="lp-mid"><span class="lp-mid-live">● LIVE</span><div class="pro-live-lg">${tourLogoHtml(m.league_name, "xs")}<span>${esc(m.league_name)}</span></div></div>
                   <div class="lp-team-side right"><span class="lp-team-name">${esc(m.dire_name)}</span>${teamLogoHtml(m.dire_logo, m.dire_name)}</div>
                 </div>`
               )
@@ -829,7 +860,10 @@ function renderProFeed(filter = "") {
               <span class="lp-tour-status ${isLive ? "live" : "t1"}">${isLive ? "● LIVE" : "TIER 1"}</span>
               <span class="ts-date tabular-nums">${esc(dateRange)}</span>
             </div>
-            <h3 class="ts-title">${esc(t.name)}</h3>
+            <div class="ts-title-row">
+              ${tourLogoHtml(t.name, "md")}
+              <h3 class="ts-title">${esc(t.name)}</h3>
+            </div>
             ${finalRow}
             <div class="ts-metrics tabular-nums">
               <span><b>${t.team_count || "—"}</b> ${isFa ? "تیم" : "Teams"}</span>
@@ -871,8 +905,9 @@ function renderProFeed(filter = "") {
             ${upcomingTours
               .map(
                 (u) => `<a class="lp-tour-card upcoming" href="https://liquipedia.net/dota2/${encodeURI(u.href || "")}" target="_blank" rel="noopener">
-                  <span class="lp-tour-status up">UPCOMING</span>
+                  ${tourLogoHtml(u.name, "xs")}
                   <span class="lp-tour-name">${esc(u.name)}</span>
+                  <span class="lp-tour-status up">UPCOMING</span>
                 </a>`
               )
               .join("")}
@@ -882,7 +917,7 @@ function renderProFeed(filter = "") {
               .map(
                 (m) => `<div class="lp-match-row">
                   <div class="lp-team-side left">${teamLogoHtml(m.radiant_logo, m.radiant_name)}<span class="lp-team-name">${esc(m.radiant_name)}</span></div>
-                  <div class="lp-mid"><span class="lp-mid-vs">vs</span><div class="pro-live-lg">${esc(m.league_name)}</div></div>
+                  <div class="lp-mid"><span class="lp-mid-vs">vs</span><div class="pro-live-lg">${tourLogoHtml(m.league_name, "xs")}<span>${esc(m.league_name)}</span></div></div>
                   <div class="lp-team-side right"><span class="lp-team-name">${esc(m.dire_name)}</span>${teamLogoHtml(m.dire_logo, m.dire_name)}</div>
                 </div>`
               )
@@ -899,6 +934,7 @@ async function openTournamentPage(leagueId, subtab = "bracket") {
   STATE.activeTourId = String(leagueId);
   STATE.activeTourSubtab = subtab;
   STATE.tourSeriesStage = "all";
+  STATE.tourSelectedTeam = "";
   STATE.tourSeriesQuery = "";
   switchTab("tournament-detail", "pro");
 
@@ -983,12 +1019,12 @@ function renderTournamentDetailPage(leagueId) {
 
   const s = data.summary;
 
-  // Quick tournament switcher pills
+  // Quick tournament switcher pills with official logos
   const swEl = document.getElementById("tdQuickSwitch");
   if (swEl && STATE.proFeed?.tournaments) {
     swEl.innerHTML = STATE.proFeed.tournaments
       .map(
-        (t) => `<button class="td-sw-pill ${String(t.league_id) === String(leagueId) ? "active" : ""}" data-lid="${t.league_id}">${esc(t.name)}</button>`
+        (t) => `<button class="td-sw-pill ${String(t.league_id) === String(leagueId) ? "active" : ""}" data-lid="${t.league_id}">${tourLogoHtml(t.name, "xs")}<span>${esc(t.name)}</span></button>`
       )
       .join("");
     swEl.querySelectorAll(".td-sw-pill").forEach((b) => {
@@ -996,7 +1032,7 @@ function renderTournamentDetailPage(leagueId) {
     });
   }
 
-  // Hero Header Card
+  // Hero Header Card — Centered & Symmetrical with Official Tournament Logo
   const hdrEl = document.getElementById("tourDetailHeader");
   if (hdrEl) {
     const champHtml = s.champion
@@ -1017,12 +1053,15 @@ function renderTournamentDetailPage(leagueId) {
       : "";
 
     hdrEl.innerHTML = `
-      <div class="td-head-top">
-        <div class="td-title-wrap">
-          <span class="lp-tour-status ${s.status === "live" ? "live" : "t1"}">${s.status === "live" ? "● LIVE" : "TIER 1"}</span>
+      <div class="td-head-centered">
+        ${tourLogoHtml(s.name, "lg")}
+        <div class="td-head-meta">
+          <div class="td-title-wrap">
+            <span class="lp-tour-status ${s.status === "live" ? "live" : "t1"}">${s.status === "live" ? "● LIVE" : "TIER 1"}</span>
+            <span class="ts-date tabular-nums">${fmtShortDate(s.start_time)} – ${fmtShortDate(s.latest_start_time)}</span>
+          </div>
           <h1>${esc(s.name)}</h1>
         </div>
-        <span class="ts-date tabular-nums">${fmtShortDate(s.start_time)} – ${fmtShortDate(s.latest_start_time)}</span>
       </div>
       ${champHtml}
       <div class="td-kpi-bar tabular-nums">
@@ -1150,10 +1189,37 @@ function renderTournamentDetailPage(leagueId) {
   } else if (STATE.activeTourSubtab === "series") {
     const allS = data.all_series || [];
     const stFilter = STATE.tourSeriesStage;
-    const sq = STATE.tourSeriesQuery.trim().toLowerCase();
+    const selTeam = STATE.tourSelectedTeam;
+
+    // Build complete roster of teams participating in this tournament with series counts & records
+    const teamRosterMap = new Map();
+    for (const sr of allS) {
+      for (const side of ["a", "b"]) {
+        const tm = side === "a" ? sr.team_a : sr.team_b;
+        if (!tm?.name) continue;
+        const k = tm.name.toLowerCase();
+        if (!teamRosterMap.has(k)) {
+          teamRosterMap.set(k, { key: k, name: tm.name, logo: tm.logo || "", series: 0, wins: 0, losses: 0 });
+        }
+        const entry = teamRosterMap.get(k);
+        if (!entry.logo && tm.logo) entry.logo = tm.logo;
+        entry.series += 1;
+        if (sr.winner === side) entry.wins += 1;
+        else if (sr.winner !== "draw") entry.losses += 1;
+      }
+    }
+    const teamRoster = Array.from(teamRosterMap.values()).sort(
+      (a, b) => b.wins - a.wins || b.series - a.series || a.name.localeCompare(b.name)
+    );
+    const activeTeamObj = selTeam ? teamRoster.find((t) => t.key === selTeam) : null;
+
     const list = allS.filter((sr) => {
       if (stFilter !== "all" && sr.stage !== stFilter) return false;
-      if (sq && !(sr.team_a?.name || "").toLowerCase().includes(sq) && !(sr.team_b?.name || "").toLowerCase().includes(sq)) return false;
+      if (selTeam) {
+        const aK = (sr.team_a?.name || "").toLowerCase();
+        const bK = (sr.team_b?.name || "").toLowerCase();
+        if (aK !== selTeam && bK !== selTeam) return false;
+      }
       return true;
     });
 
@@ -1161,7 +1227,7 @@ function renderTournamentDetailPage(leagueId) {
       <div class="td-series-controls">
         <div class="td-stage-pills">
           ${[
-            ["all", isFa ? "همه" : "All"],
+            ["all", isFa ? "همه مراحل" : "All Stages"],
             ["grand_final", isFa ? "فینال بزرگ" : "Grand Final"],
             ["playoffs", isFa ? "پلی‌آف" : "Playoffs"],
             ["group", isFa ? "گروهی" : "Group Stage"],
@@ -1169,10 +1235,40 @@ function renderTournamentDetailPage(leagueId) {
             .map(([k, lbl]) => `<button class="lp-st-btn ${stFilter === k ? "active" : ""}" data-sst="${k}">${lbl}</button>`)
             .join("")}
         </div>
-        <input id="tdSeriesSearch" type="search" value="${esc(STATE.tourSeriesQuery)}" placeholder="${isFa ? "فیلتر بر اساس نام تیم..." : "Filter by team name..."}" />
+        <div class="td-team-filter-actions">
+          <button id="openTeamPickerBtn" class="td-team-picker-btn ${activeTeamObj ? "active" : ""}" type="button">
+            ${
+              activeTeamObj
+                ? `${teamLogoHtml(activeTeamObj.logo, activeTeamObj.name, "sm")}<span>${esc(activeTeamObj.name)}</span><span class="lp-st-cnt tabular-nums">${list.length}</span><span class="tp-caret">▾</span>`
+                : `<span>🛡️ ${isFa ? "انتخاب تیم" : "Select Team"} (${teamRoster.length})</span><span class="tp-caret">▾</span>`
+            }
+          </button>
+          ${
+            activeTeamObj
+              ? `<button id="clearSelectedTeamBtn" class="pill-btn" type="button" title="Show all teams">✕</button>`
+              : ""
+          }
+        </div>
       </div>
+
+      <div class="td-team-strip">
+        <button class="td-team-chip ${!selTeam ? "active" : ""}" data-tkey="">
+          <span>${isFa ? "همه تیم‌ها" : "All Teams"}</span>
+          <span class="lp-st-cnt tabular-nums">${allS.length}</span>
+        </button>
+        ${teamRoster
+          .map(
+            (tm) => `<button class="td-team-chip ${selTeam === tm.key ? "active" : ""}" data-tkey="${esc(tm.key)}">
+              ${teamLogoHtml(tm.logo, tm.name, "sm")}
+              <span>${esc(tm.name)}</span>
+              <span class="lp-st-cnt tabular-nums">${tm.series}</span>
+            </button>`
+          )
+          .join("")}
+      </div>
+
       <div class="ts-series-grid">
-        ${list.length ? list.map(renderSeriesRowCard).join("") : `<div class="loading">No series match this filter.</div>`}
+        ${list.length ? list.map(renderSeriesRowCard).join("") : `<div class="loading" style="grid-column:1/-1">${isFa ? "مسابقه‌ای برای این فیلتر پیدا نشد." : "No series match the selected stage & team."}</div>`}
       </div>`;
 
     bodyEl.querySelectorAll(".td-stage-pills .lp-st-btn").forEach((b) => {
@@ -1181,18 +1277,19 @@ function renderTournamentDetailPage(leagueId) {
         renderTournamentDetailPage(leagueId);
       });
     });
-    const srInp = bodyEl.querySelector("#tdSeriesSearch");
-    if (srInp) {
-      srInp.addEventListener("input", (e) => {
-        STATE.tourSeriesQuery = e.target.value;
+    bodyEl.querySelectorAll(".td-team-chip").forEach((b) => {
+      b.addEventListener("click", () => {
+        STATE.tourSelectedTeam = b.dataset.tkey;
         renderTournamentDetailPage(leagueId);
-        const refocus = document.getElementById("tdSeriesSearch");
-        if (refocus) {
-          refocus.focus();
-          refocus.setSelectionRange(refocus.value.length, refocus.value.length);
-        }
       });
-    }
+    });
+    bodyEl.querySelector("#clearSelectedTeamBtn")?.addEventListener("click", () => {
+      STATE.tourSelectedTeam = "";
+      renderTournamentDetailPage(leagueId);
+    });
+    bodyEl.querySelector("#openTeamPickerBtn")?.addEventListener("click", () => {
+      openTeamPickerModal(s.name, teamRoster, leagueId);
+    });
   } else if (STATE.activeTourSubtab === "heroes") {
     const hs = data.hero_stats || {};
     const rawHeroes = (hs.heroes || []).slice();
@@ -1304,6 +1401,69 @@ function renderTournamentDetailPage(leagueId) {
       openMatchAnalyzer(btn.dataset.mid);
     });
   });
+}
+
+function closeTeamPickerModal() {
+  document.getElementById("teamPickerModal")?.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+function openTeamPickerModal(tourName, teamRoster, leagueId) {
+  const modal = document.getElementById("teamPickerModal");
+  const titleEl = document.getElementById("tpModalTitle");
+  const gridEl = document.getElementById("tpTeamGrid");
+  const searchEl = document.getElementById("tpSearchInput");
+  const clearBtn = document.getElementById("tpClearTeamBtn");
+  if (!modal || !gridEl) return;
+
+  const isFa = STATE.lang === "fa";
+  titleEl.innerHTML = `${tourLogoHtml(tourName, "sm")}<span>${isFa ? "انتخاب تیم در" : "Filter Matches by Team —"} ${esc(tourName)}</span>`;
+  if (searchEl) {
+    searchEl.value = "";
+    searchEl.placeholder = isFa ? "جستجوی نام تیم..." : "Search participating team...";
+  }
+  if (clearBtn) clearBtn.textContent = isFa ? "نمایش همه تیم‌ها" : "All Teams";
+
+  const renderCards = (qStr = "") => {
+    const q = qStr.trim().toLowerCase();
+    const filtered = teamRoster.filter((t) => !q || t.name.toLowerCase().includes(q));
+    if (!filtered.length) {
+      gridEl.innerHTML = `<div class="loading" style="grid-column:1/-1">${isFa ? "تیمی پیدا نشد." : "No team found."}</div>`;
+      return;
+    }
+    gridEl.innerHTML = filtered
+      .map(
+        (t) => `<button class="tp-card ${STATE.tourSelectedTeam === t.key ? "active" : ""}" data-tkey="${esc(t.key)}" type="button">
+          ${teamLogoHtml(t.logo, t.name)}
+          <div class="tp-card-info">
+            <div class="tp-card-name">${esc(t.name)}</div>
+            <div class="tp-card-sub tabular-nums">${t.series} ${isFa ? "سری" : "series"} &bull; <span style="color:var(--radiant)">${t.wins}W</span>-<span style="color:var(--dire)">${t.losses}L</span></div>
+          </div>
+        </button>`
+      )
+      .join("");
+    gridEl.querySelectorAll(".tp-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.tourSelectedTeam = btn.dataset.tkey;
+        closeTeamPickerModal();
+        renderTournamentDetailPage(leagueId);
+      });
+    });
+  };
+
+  renderCards("");
+  if (searchEl) {
+    searchEl.oninput = (e) => renderCards(e.target.value);
+  }
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      STATE.tourSelectedTeam = "";
+      closeTeamPickerModal();
+      renderTournamentDetailPage(leagueId);
+    };
+  }
+  modal.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
 }
 
 /* ================= PROFILE TAB ================= */
@@ -1896,7 +2056,7 @@ async function analyzeMatch(matchId) {
           <div class="mb-name rad">${esc(radName)}</div>
         </div>
         <div class="mb-center">
-          <div class="mb-league">${esc(m.league?.name || "DOTA 2 MATCH")}</div>
+          <div class="mb-league">${tourLogoHtml(m.league?.name || "", "xs")}<span>${esc(m.league?.name || "DOTA 2 MATCH")}</span></div>
           <div class="mb-dur">⏱ ${fmtTime(m.duration)}</div>
           <div class="mb-win">🏆 WINNER: ${esc(m.radiant_win ? radName : direName)} &bull; ID ${m.match_id}</div>
         </div>
@@ -1979,6 +2139,10 @@ async function init() {
     }
   });
   document.getElementById("tourDetailBackBtn")?.addEventListener("click", () => switchTab("pro"));
+  document.getElementById("tpCloseBtn")?.addEventListener("click", closeTeamPickerModal);
+  document.getElementById("teamPickerModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "teamPickerModal") closeTeamPickerModal();
+  });
   document.getElementById("proFilterInput").addEventListener("input", (e) => renderProFeed(e.target.value));
   document.getElementById("proLiveRefreshBtn")?.addEventListener("click", () => refreshLiveProMatches());
   document.getElementById("heroSearchInput")?.addEventListener("input", (e) => {
@@ -1995,6 +2159,11 @@ async function init() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      const tpModal = document.getElementById("teamPickerModal");
+      if (tpModal && !tpModal.classList.contains("hidden")) {
+        closeTeamPickerModal();
+        return;
+      }
       if (STATE.currentTab === "hero-detail") {
         if (STATE.prevTab === "tournament-detail" && STATE.activeTourId) {
           switchTab("tournament-detail", "pro");

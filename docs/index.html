@@ -155,6 +155,21 @@
     </section>
   </main>
 
+  <!-- TEAM PICKER MODAL (FOR TOURNAMENT SERIES FILTERING) -->
+  <div id="teamPickerModal" class="tp-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tpModalTitle">
+    <div class="tp-dialog">
+      <div class="tp-head">
+        <div id="tpModalTitle" class="tp-title">Select Team</div>
+        <button id="tpCloseBtn" class="tp-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="tp-search-row">
+        <input id="tpSearchInput" type="search" placeholder="Search team..." />
+        <button id="tpClearTeamBtn" class="pill-btn" type="button">All Teams</button>
+      </div>
+      <div id="tpTeamGrid" class="tp-grid"></div>
+    </div>
+  </div>
+
   <!-- MOBILE BOTTOM APP TAB BAR -->
   <nav class="mobile-nav">
     <button class="m-nav-btn active" data-tab="meta"><span>📊</span><small data-i18n="tab_meta">Meta</small></button>

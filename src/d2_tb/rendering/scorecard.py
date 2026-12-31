@@ -12,6 +12,7 @@ from d2_tb.rendering.meta_roles import (
     compute_meta_score,
     get_hero_positions,
 )
+from d2_tb.rendering.tournament_builder import resolve_tournament_logo_slug
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -150,6 +151,10 @@ class ScorecardRenderer:
         else:
             badge_name = "PUBLIC MATCH"
 
+        logo_slug = resolve_tournament_logo_slug(badge_name)
+        league_logo_path = PROJECT_ROOT / "docs" / "assets" / "tournaments" / f"{logo_slug}.png" if logo_slug else None
+        league_logo = _file_uri(str(league_logo_path)) if (league_logo_path and league_logo_path.exists()) else ""
+
         return {
             "match_id": match_data.get("match_id", ""),
             "duration_str": _fmt_time(duration),
@@ -161,6 +166,7 @@ class ScorecardRenderer:
             "radiant_logo": rad_team.get("logo_url") or "",
             "dire_logo": dire_team.get("logo_url") or "",
             "league_name": badge_name,
+            "league_logo": league_logo,
         }
 
     def _build_buildings(self, match_data: Dict[str, Any]) -> List[Dict[str, Any]]:

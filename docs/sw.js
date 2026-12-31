@@ -1,4 +1,4 @@
-const CACHE_NAME = "aggro-shell-v16";
+const CACHE_NAME = "aggro-shell-v17";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -22,6 +22,17 @@ const SHELL_ASSETS = [
   "./assets/aghs/scepter_only.png",
   "./assets/aghs/shard_only.png",
   "./assets/aghs/both.png",
+  "./assets/tournaments/dreamleague.png",
+  "./assets/tournaments/blast_slam.png",
+  "./assets/tournaments/1win.png",
+  "./assets/tournaments/fissure.png",
+  "./assets/tournaments/pgl_wallachia.png",
+  "./assets/tournaments/ti.png",
+  "./assets/tournaments/ewc.png",
+  "./assets/tournaments/esl_one.png",
+  "./assets/tournaments/clavision.png",
+  "./assets/tournaments/betboom.png",
+  "./assets/tournaments/riyadh.png",
 ];
 
 self.addEventListener("install", (event) => {
