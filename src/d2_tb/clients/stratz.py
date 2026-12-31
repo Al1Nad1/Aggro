@@ -213,3 +213,50 @@ class StratzClient:
 
         await asyncio.gather(*(_fetch_chunk(c) for c in chunks))
         return results
+
+    async def get_live_pro_matches(self) -> List[Dict[str, Any]]:
+        """Fetches currently live pro league matches from STRATZ GraphQL."""
+        if not self.enabled:
+            return []
+        query = """
+        {
+          live {
+            matches(request: { isLeague: true, take: 15 }) {
+              matchId leagueId gameTime
+              radiantTeamId direTeamId
+              radiantTeam { name logo }
+              direTeam { name logo }
+              league { displayName }
+            }
+          }
+        }
+        """
+        try:
+            session = await self._get_session()
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with session.post(self.ENDPOINT, json={"query": query}, timeout=timeout) as resp:
+                if resp.status != 200:
+                    return []
+                payload = await resp.json()
+                raw = ((payload.get("data") or {}).get("live") or {}).get("matches") or []
+                out = []
+                for m in raw:
+                    rt = m.get("radiantTeam") or {}
+                    dt = m.get("direTeam") or {}
+                    if not (rt.get("name") or dt.get("name")):
+                        continue
+                    out.append({
+                        "match_id": m.get("matchId"),
+                        "league_id": m.get("leagueId") or 0,
+                        "league_name": ((m.get("league") or {}).get("displayName") or "Pro League").strip(),
+                        "radiant_name": rt.get("name") or "Radiant",
+                        "dire_name": dt.get("name") or "Dire",
+                        "radiant_logo": rt.get("logo") or "",
+                        "dire_logo": dt.get("logo") or "",
+                        "status": "live",
+                        "source": "STRATZ",
+                    })
+                return out
+        except Exception as e:
+            logger.warning(f"STRATZ live matches error: {e}")
+            return []

@@ -47,13 +47,16 @@ async def build_web_data() -> None:
     st = StratzClient()
 
     try:
-        logger.info("[WebData] Fetching OpenDota heroStats, proMatches, teams, leagues & Liquipedia Tier 1...")
-        hero_stats, pro_matches, t1_tournaments, leagues, teams_raw = await asyncio.gather(
+        logger.info("[WebData] Fetching OpenDota, STRATZ live & Liquipedia Tier 1...")
+        hero_stats, pro_matches, t1_tournaments, lp_live_up, leagues, teams_raw, od_live, st_live = await asyncio.gather(
             od.get_hero_stats(force_refresh=True),
             od.get_recent_pro_matches(),
             od.liquipedia.get_tier1_tournaments(force_refresh=True),
+            od.liquipedia.get_live_and_upcoming_matches(),
             od.get_leagues(force_refresh=True),
             od._get_json("/teams", timeout_sec=30),
+            od._get_json("/live", timeout_sec=15),
+            st.get_live_pro_matches() if st.enabled else asyncio.sleep(0, result=[]),
         )
         team_map: Dict[int, Dict[str, str]] = {
             int(t["team_id"]): {
@@ -184,18 +187,82 @@ async def build_web_data() -> None:
 
         all_t1_matches.sort(key=lambda x: x.get("start_time") or 0, reverse=True)
 
+        # Merge Live & Upcoming matches from OpenDota /live + STRATZ live + Liquipedia:Matches
+        live_matches: List[Dict[str, Any]] = []
+        upcoming_matches: List[Dict[str, Any]] = []
+        seen_live_pairs = set()
+
+        def _add_live(item: Dict[str, Any]) -> None:
+            k = (
+                (item.get("radiant_name") or "").lower(),
+                (item.get("dire_name") or "").lower(),
+            )
+            if k in seen_live_pairs or (not k[0] and not k[1]):
+                return
+            seen_live_pairs.add(k)
+            if item.get("status") == "live":
+                live_matches.append(item)
+            else:
+                upcoming_matches.append(item)
+
+        # 1. STRATZ live league matches
+        for sm in (st_live or []):
+            _add_live(sm)
+
+        # 2. OpenDota /live league matches
+        for om in (od_live or []):
+            lid = int(om.get("league_id") or 0)
+            rn = (om.get("team_name_radiant") or "").strip()
+            dn = (om.get("team_name_dire") or "").strip()
+            if lid > 0 and (rn or dn):
+                rt = team_map.get(int(om.get("team_id_radiant") or 0), {})
+                dt = team_map.get(int(om.get("team_id_dire") or 0), {})
+                lg_name = ((leagues or {}).get(lid) or {}).get("name") or "Pro League"
+                _add_live({
+                    "match_id": om.get("match_id"),
+                    "league_id": lid,
+                    "league_name": lg_name,
+                    "radiant_name": rn or rt.get("name") or "Radiant",
+                    "dire_name": dn or dt.get("name") or "Dire",
+                    "radiant_logo": rt.get("logo") or "",
+                    "dire_logo": dt.get("logo") or "",
+                    "status": "live",
+                    "start_time": int(time.time()),
+                    "source": "OpenDota",
+                })
+
+        # 3. Liquipedia live & upcoming pro schedule
+        for lm in (lp_live_up or []):
+            _add_live(lm)
+
+        live_league_names = {(x.get("league_name") or "").lower() for x in live_matches}
+        played_names = {g["name"].lower() for g in tournament_groups}
+        upcoming_tournaments = [
+            {
+                "name": x["name"],
+                "href": x.get("href", ""),
+                "status": "live" if x["name"].lower() in live_league_names else "upcoming",
+            }
+            for x in (t1_tournaments or [])[:12]
+            if x["name"].lower() not in played_names
+        ]
+
         pro_payload = {
             "updated_at": int(time.time()),
+            "sources": ["OpenDota", "STRATZ", "Liquipedia"],
             "tournaments": [
                 {
                     "league_id": g["league_id"],
                     "name": g["name"],
                     "match_count": g["match_count"],
                     "latest_start_time": g["latest_start_time"],
+                    "status": "live" if g["name"].lower() in live_league_names else "completed",
                 }
                 for g in tournament_groups
             ],
-            "upcoming": [{"name": x["name"], "href": x.get("href", "")} for x in (t1_tournaments or [])[:12]],
+            "upcoming": upcoming_tournaments,
+            "live_matches": live_matches,
+            "upcoming_matches": upcoming_matches,
             "matches": all_t1_matches + recent_live,
         }
         (DOCS_DATA_DIR / "pro_feed.json").write_text(

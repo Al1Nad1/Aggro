@@ -31,7 +31,7 @@
       <nav class="desktop-nav">
         <button class="nav-btn active" data-tab="meta"><span data-i18n="tab_meta">Patch Meta</span></button>
         <button class="nav-btn" data-tab="heroes"><span data-i18n="tab_heroes">Heroes</span></button>
-        <button class="nav-btn" data-tab="pro"><span data-i18n="tab_pro">Tier 1 Pro</span></button>
+        <button class="nav-btn" data-tab="pro"><span data-i18n="tab_pro">Pro Scene</span></button>
         <button class="nav-btn" data-tab="profile"><span data-i18n="tab_profile">Profile</span></button>
         <button class="nav-btn" data-tab="analyze"><span data-i18n="tab_analyze">Analyze</span></button>
       </nav>
@@ -95,20 +95,22 @@
       <div id="heroDetailBody" class="hd-body"></div>
     </section>
 
-    <!-- TAB 3: TIER 1 PRO MATCHES -->
+    <!-- TAB 3: PRO SCENE (LIQUIPEDIA-STYLE LIVE + TOURNAMENTS + MATCHES) -->
     <section id="tab-pro" class="tab-view">
       <div class="section-head compact-mob">
         <div>
-          <h1 data-i18n="pro_title">Tier 1 Pro Tournament Feed</h1>
-          <p class="muted" id="proUpdated">Liquipedia Tier 1 Events + OpenDota Pro Matches</p>
+          <h1 data-i18n="pro_title">Pro Scene</h1>
+          <p class="muted" id="proUpdated">Live &amp; Tier 1 Matches • OpenDota • STRATZ • Liquipedia</p>
         </div>
         <div class="search-inline">
           <input id="proFilterInput" type="search" placeholder="Filter team or tournament..." data-i18n-placeholder="pro_filter_ph" />
+          <button id="proLiveRefreshBtn" class="pill-btn accent" type="button" title="Refresh live matches">↻ <span data-i18n="live_btn">Live</span></button>
         </div>
       </div>
 
-      <div id="tournamentsChips" class="chips-wrap"></div>
-      <div id="proMatchesGrid" class="matches-grid"></div>
+      <div id="proTournamentsStrip" class="lp-tours-wrap"></div>
+      <div id="proStatusTabs" class="lp-status-bar"></div>
+      <div id="proMatchesGrid" class="lp-groups"></div>
     </section>
 
     <!-- TAB 4: PLAYER PROFILE -->
@@ -146,7 +148,7 @@
   <nav class="mobile-nav">
     <button class="m-nav-btn active" data-tab="meta"><span>📊</span><small data-i18n="tab_meta">Meta</small></button>
     <button class="m-nav-btn" data-tab="heroes"><span>⚔️</span><small data-i18n="tab_heroes">Heroes</small></button>
-    <button class="m-nav-btn" data-tab="pro"><span>🏆</span><small data-i18n="tab_pro">Pro</small></button>
+    <button class="m-nav-btn" data-tab="pro"><span>🏆</span><small data-i18n="tab_pro">Pro Scene</small></button>
     <button class="m-nav-btn" data-tab="profile"><span>👤</span><small data-i18n="tab_profile">Profile</small></button>
     <button class="m-nav-btn" data-tab="analyze"><span>🔎</span><small data-i18n="tab_analyze">Analyze</small></button>
   </nav>

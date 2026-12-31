@@ -98,3 +98,77 @@ class LiquipediaClient:
 
         logger.info(f"Liquipedia ({page}): parsed {len(results)} Tier 1 tournament entries")
         return results[:50]
+
+    async def get_live_and_upcoming_matches(self) -> List[Dict[str, object]]:
+        """Parses live and upcoming pro matches (team names, dark-mode logos, tournament) from Liquipedia:Matches."""
+        params = {
+            "action": "parse",
+            "page": "Liquipedia:Matches",
+            "format": "json",
+            "prop": "text",
+        }
+        try:
+            timeout = aiohttp.ClientTimeout(total=25)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(
+                    self.API_URL, params=params, headers=self.headers, ssl=False
+                ) as resp:
+                    if resp.status != 200:
+                        return []
+                    payload = await resp.json()
+                    raw = unescape(payload.get("parse", {}).get("text", {}).get("*", ""))
+                    if not raw:
+                        return []
+        except Exception as e:
+            logger.warning(f"Liquipedia Matches fetch failed: {e}")
+            return []
+
+        now = int(time.time())
+        cards = re.split(r'class="match-ticker-card__header"', raw)[1:]
+        out: List[Dict[str, object]] = []
+        seen = set()
+        for blk in cards[:90]:
+            names = [
+                re.sub(r"<[^>]+>", "", m).strip()
+                for m in re.findall(r'class="team-name"[^>]*>(.*?)</div>', blk, re.S)
+            ]
+            if len(names) < 2 or (names[0] == "TBD" and names[1] == "TBD"):
+                continue
+            opps_html = blk.split("match-ticker-card-tournament")[0]
+            opp_chunks = re.split(r'class="block-team"', opps_html)[1:3]
+            logos = []
+            for ch in opp_chunks:
+                dm = re.search(r'darkmode[^>]*>.*?<img[^>]+src="([^"]+)"', ch, re.S)
+                im = dm or re.search(r'<img[^>]+src="([^"]+)"', ch, re.S)
+                u = im.group(1) if im else ""
+                if u.startswith("/"):
+                    u = "https://liquipedia.net" + u
+                logos.append(u)
+
+            ts_m = re.search(r'data-timestamp="(\d+)"', blk)
+            ts = int(ts_m.group(1)) if ts_m else 0
+            t_m = re.search(r'class="match-ticker-card-tournament"[^>]*>.*?title="([^"]+)"', blk, re.S)
+            tour = t_m.group(1).split("#")[0].replace("_", " ").replace("/", " ") if t_m else "Pro Tournament"
+            is_finished = "data-finished" in blk or (ts > 0 and ts < now - 14400)
+            if is_finished:
+                continue
+            status = "live" if (ts > 0 and ts <= now + 300) else "upcoming"
+            dedup = (status, names[0].lower(), names[1].lower(), tour.lower())
+            if dedup in seen:
+                continue
+            seen.add(dedup)
+            out.append({
+                "match_id": None,
+                "league_id": 0,
+                "league_name": tour.strip(),
+                "tier1": False,
+                "radiant_name": names[0],
+                "dire_name": names[1],
+                "radiant_logo": logos[0] if len(logos) > 0 else "",
+                "dire_logo": logos[1] if len(logos) > 1 else "",
+                "status": status,
+                "start_time": ts,
+                "source": "Liquipedia",
+            })
+        logger.info(f"Liquipedia (Matches): parsed {len(out)} live/upcoming pro matches")
+        return out[:24]
