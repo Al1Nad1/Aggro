@@ -1,13 +1,12 @@
 {
-  "name": "D2-MegaTracker — Dota 2 Analytics & Meta",
-  "short_name": "D2-MegaTracker",
-  "description": "Tier 1 Dota 2 pro matches, STRATZ per-rank & per-position meta, personal stats & match analyzer.",
+  "name": "AGGRO — Dota 2 Pro, Meta & Builds",
+  "short_name": "AGGRO",
+  "description": "Tier 1 Dota 2 Pro Matches, STRATZ Per-Rank Meta, All 128 Heroes Multi-Role Builds, Player Profiles & Live Match Analytics.",
   "start_url": "./",
-  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#090b0f",
+  "background_color": "#0b0d12",
   "theme_color": "#0b0d12",
+  "orientation": "portrait-primary",
   "icons": [
     {
       "src": "./icon-192.png",

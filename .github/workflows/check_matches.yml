@@ -1,4 +1,4 @@
-name: Check Dota 2 Matches (24/7)
+name: AGGRO — Check Dota 2 Matches (24/7)
 
 on:
   schedule:

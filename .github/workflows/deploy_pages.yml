@@ -1,4 +1,4 @@
-name: Deploy D2-MegaTracker Web & Mobile PWA (GitHub Pages)
+name: AGGRO — Deploy Web & Mobile PWA (GitHub Pages)
 
 on:
   push:

@@ -36,10 +36,9 @@ BUTTONS: Dict[str, Dict[str, str]] = {
 TEXTS: Dict[str, Dict[str, str]] = {
     "en": {
         "welcome": (
-            "🎮 <b>Dota 2 Tracker Online</b>\n\n"
-            "Tap any menu button below to get swipeable multi-slide match carousels, player profiles, and patch meta.\n"
-            "Commands: <code>/pro_latest</code>, <code>/test</code>, <code>/profile</code>, <code>/player &lt;id&gt;</code>, <code>/analyze &lt;match_id&gt;</code>, <code>/meta</code>\n"
-            "🌐 <b>24/7 Web &amp; Mobile App:</b> https://al1nad1.github.io/D2-MegaTracker/\n\n"
+            "⚡ <b>AGGRO — Dota 2 Analytics Online</b>\n\n"
+            "Tap any menu button below for swipeable 4-slide match carousels (Patch 7.42 minimap), player profiles, STRATZ rank meta &amp; hero builds.\n"
+            "Commands: <code>/pro_latest</code>, <code>/test</code>, <code>/profile</code>, <code>/player &lt;id&gt;</code>, <code>/analyze &lt;match_id&gt;</code>, <code>/meta</code>, <code>/build &lt;hero&gt; [1-5]</code>\n\n"
             "Switch language anytime with <b>🌐 فارسی / English</b>."
         ),
         "lang_changed": "🌐 Language switched to <b>English</b>.",
@@ -81,10 +80,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
     },
     "fa": {
         "welcome": (
-            "🎮 <b>ربات دوتا ۲ آماده است</b>\n\n"
-            "از دکمه‌های منوی پایین برای دریافت اسلایدهای کاروسل بازی‌ها، پروفایل بازیکن و متای پچ استفاده کنید.\n"
-            "دستورات: <code>/pro_latest</code>، <code>/test</code>، <code>/profile</code>، <code>/analyze &lt;match_id&gt;</code>، <code>/meta</code>\n"
-            "🌐 <b>وب‌اپ ۲۴ ساعته موبایل و مرورگر:</b> https://al1nad1.github.io/D2-MegaTracker/\n\n"
+            "⚡ <b>ربات AGGRO — آنالیز دوتا ۲ آماده است</b>\n\n"
+            "از دکمه‌های منوی پایین برای دریافت اسلایدهای کاروسل بازی‌ها (با مینی‌مپ پچ ۷.۴۲)، پروفایل بازیکن، متای پچ و بیلد هیروها استفاده کنید.\n"
+            "دستورات: <code>/pro_latest</code>، <code>/test</code>، <code>/profile</code>، <code>/analyze &lt;match_id&gt;</code>، <code>/meta</code>، <code>/build &lt;hero&gt;</code>\n\n"
             "برای تغییر زبان دکمه <b>🌐 فارسی / English</b> را بزنید."
         ),
         "lang_changed": "🌐 زبان ربات به <b>فارسی</b> تغییر کرد.",
