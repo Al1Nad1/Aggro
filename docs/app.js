@@ -14,9 +14,16 @@ const I18N = {
     hn_type: "Type",
     hn_role: "Role",
     back_btn: "Back",
+    back_pro: "Pro Scene",
     pro_title: "Pro Scene",
     live_btn: "Live",
-    pro_filter_ph: "Filter team or tournament...",
+    pro_filter_ph: "Search tournament or team...",
+    td_bracket: "Elimination Bracket",
+    td_groups: "Group Stage",
+    td_series: "All Series",
+    td_heroes: "Hero Stats",
+    td_open_cta: "Bracket • Groups • Hero Stats →",
+    td_upcoming_hdr: "Upcoming Tier 1 Schedule & Events",
     profile_title: "Player Profile & 20-Game Form",
     profile_sub: "Enter any Steam32 / Dota 2 Friend ID for live stats",
     load_btn: "Load",
@@ -53,9 +60,16 @@ const I18N = {
     hn_type: "نوع",
     hn_role: "نقش",
     back_btn: "بازگشت",
+    back_pro: "صحنه پرو",
     pro_title: "صحنه پرو",
     live_btn: "زنده",
-    pro_filter_ph: "جستجوی تیم یا تورنمنت...",
+    pro_filter_ph: "جستجوی تورنمنت یا تیم...",
+    td_bracket: "براکت حذفی",
+    td_groups: "مرحله گروهی",
+    td_series: "همه سری‌ها",
+    td_heroes: "آمار هیروها",
+    td_open_cta: "براکت • گروه‌ها • آمار هیروها ←",
+    td_upcoming_hdr: "برنامه و تورنمنت‌های پیش‌روی Tier 1",
     profile_title: "پروفایل بازیکن و فرم ۲۰ بازی اخیر",
     profile_sub: "شناسه Steam32 / Friend ID خود یا هر بازیکن را وارد کنید",
     load_btn: "دریافت",
@@ -84,6 +98,7 @@ const STATE = {
   constants: null,
   meta: null,
   proFeed: null,
+  tournamentsData: null,
   builds: null,
   selectedRank: "immortal",
   mobileMetaPos: 1,
@@ -91,8 +106,12 @@ const STATE = {
   heroFilterAttr: "all",
   heroFilterAtk: "all",
   heroSearch: "",
-  proStatusFilter: "all",
   liveProMatches: [],
+  activeTourId: null,
+  activeTourSubtab: "bracket",
+  tourSeriesStage: "all",
+  tourSeriesQuery: "",
+  tourHeroSort: "contested",
   currentTab: "meta",
   prevTab: "heroes",
   activeBuildHero: null,
@@ -129,6 +148,20 @@ function roleIconHtml(pos, cls = "") {
   return `<img class="role-icon ${cls}" src="./assets/roles/pos${pos}.svg" alt="POS ${pos}" />`;
 }
 
+function aghsHudHtml(hasScepter, hasShard, cls = "") {
+  const s = Boolean(hasScepter);
+  const sh = Boolean(hasShard);
+  const state = s && sh ? "both" : s ? "scepter_only" : sh ? "shard_only" : "none";
+  const tip = s && sh
+    ? "Aghanim's Scepter + Aghanim's Shard"
+    : s
+    ? "Aghanim's Scepter"
+    : sh
+    ? "Aghanim's Shard"
+    : "No Aghanim's Upgrade";
+  return `<span class="aghs-hud ${state !== "none" ? "active" : ""} ${cls}" title="${tip}"><img src="./assets/aghs/${state}.png" alt="${tip}" /></span>`;
+}
+
 function teamLogoHtml(url, name, sizeClass = "") {
   const initials = (name || "T")
     .split(/\s+/)
@@ -158,6 +191,9 @@ function applyLang() {
   if (STATE.meta) renderMetaRank(STATE.selectedRank);
   if (STATE.builds) renderHeroesExplorer();
   if (STATE.proFeed) renderProFeed(document.getElementById("proFilterInput")?.value || "");
+  if (STATE.activeTourId && STATE.currentTab === "tournament-detail") {
+    renderTournamentDetailPage(STATE.activeTourId);
+  }
   if (!localStorage.getItem("d2mt_player_id") && document.querySelector("#profileContent .profile-onboard")) {
     renderProfileEmptyState();
   }
@@ -340,6 +376,14 @@ function renderHeroDetailPage(heroId, pos) {
   const curRole = roleMap[pos];
   const wrVal = build?.role_wr || curRole?.wr || hIdx?.wr || 0;
   const wrClr = (w) => (w >= 54 ? "var(--radiant)" : w >= 50 ? "var(--gold)" : "var(--dire)");
+  const buildAllItems = [
+    ...(build?.items?.boots || []),
+    ...(build?.items?.early || []),
+    ...(build?.items?.core || []),
+    ...(build?.items?.late || []),
+  ];
+  const recAghs = buildAllItems.some((x) => /ultimate_scepter|scepter/i.test(`${x.key || ""} ${x.name || ""}`));
+  const recShard = buildAllItems.some((x) => /aghanims_shard|shard/i.test(`${x.key || ""} ${x.name || ""}`));
 
   const headerEl = document.getElementById("heroDetailHeader");
   headerEl.innerHTML = `
@@ -350,6 +394,7 @@ function renderHeroDetailPage(heroId, pos) {
           <img class="hd-attr-icon" src="./assets/attrs/${attrKey}.png" alt="${attrKey}" />
           <h1>${esc(hInfo.name)}</h1>
           <span class="hd-atk-chip">${atkLabel}</span>
+          ${recAghs || recShard ? `<span class="hd-aghs-badge">${aghsHudHtml(recAghs, recShard, "sm")}</span>` : ""}
         </div>
         <div class="hd-kpis tabular-nums">
           ${wrVal ? `<span class="hd-kpi" style="color:${wrClr(wrVal)}"><b>${wrVal}%</b> WR</span>` : ""}
@@ -636,7 +681,28 @@ function renderHeroesExplorer() {
   });
 }
 
-/* ================= PRO SCENE TAB (LIQUIPEDIA STYLE) ================= */
+/* ================= PRO SCENE — CHOOSE A TOURNAMENT & LIQUIPEDIA DETAIL ================= */
+
+function fmtShortDate(ts) {
+  if (!ts) return "";
+  try {
+    return new Date(ts * 1000).toLocaleDateString(STATE.lang === "fa" ? "fa-IR" : "en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  } catch (_) {
+    return "";
+  }
+}
+
+async function ensureTournamentsData() {
+  if (STATE.tournamentsData) return STATE.tournamentsData;
+  try {
+    const res = await fetch("./data/tournaments.json");
+    if (res.ok) STATE.tournamentsData = await res.json();
+  } catch (_) {}
+  return STATE.tournamentsData;
+}
 
 async function refreshLiveProMatches() {
   try {
@@ -671,8 +737,8 @@ async function refreshLiveProMatches() {
 function renderProFeed(filter = "") {
   if (!STATE.proFeed) return;
   const isFa = STATE.lang === "fa";
-  const curQ = filter.trim();
-  const q = curQ.toLowerCase();
+  const dict = I18N[STATE.lang] || I18N.en;
+  const q = filter.trim().toLowerCase();
 
   // Merge live matches from OpenDota real-time + STRATZ/Liquipedia snapshot
   const mergedLive = [];
@@ -684,160 +750,559 @@ function renderProFeed(filter = "") {
       mergedLive.push({ ...m, status: "live" });
     }
   }
-  const upcomingList = (STATE.proFeed.upcoming_matches || []).map((m) => ({ ...m, status: "upcoming" }));
-  const completedList = (STATE.proFeed.matches || []).map((m) => ({ ...m, status: "completed" }));
+  const upcomingMatches = (STATE.proFeed.upcoming_matches || []).slice(0, 8);
+  const upcomingTours = (STATE.proFeed.upcoming || []).slice(0, 8);
 
-  // 1. Liquipedia-style Tournaments Directory Strip (Played + Upcoming Tier 1)
-  const tourEl = document.getElementById("proTournamentsStrip");
-  if (tourEl) {
-    const playedTours = STATE.proFeed.tournaments || [];
-    const upTours = (STATE.proFeed.upcoming || []).slice(0, 6);
-    tourEl.innerHTML = `
-      <div class="lp-tours-head">
-        <span>🏆 ${isFa ? "تورنمنت‌های Tier 1" : "Tier 1 Tournaments"}</span>
-        <span class="lp-sources-tag">OpenDota • STRATZ • Liquipedia</span>
-      </div>
-      <div class="lp-tours-strip">
-        <button class="lp-tour-card ${!curQ ? "active" : ""}" data-q="">
-          <span class="lp-tour-status all">ALL</span>
-          <span class="lp-tour-name">${isFa ? "همه تورنمنت‌ها" : "All Events"}</span>
-        </button>
-        ${playedTours
-          .map(
-            (t) => `<button class="lp-tour-card ${curQ.toLowerCase() === t.name.toLowerCase() ? "active" : ""}" data-q="${esc(t.name)}">
-              <span class="lp-tour-status ${t.status === "live" ? "live" : "t1"}">${t.status === "live" ? "● LIVE" : "TIER 1"}</span>
-              <span class="lp-tour-name">${esc(t.name)}</span>
-            </button>`
-          )
-          .join("")}
-        ${upTours
-          .map(
-            (u) => `<a class="lp-tour-card upcoming" href="https://liquipedia.net/dota2/${encodeURI(u.href || "")}" target="_blank" rel="noopener">
-              <span class="lp-tour-status up">UPCOMING</span>
-              <span class="lp-tour-name">${esc(u.name)}</span>
-            </a>`
-          )
-          .join("")}
-      </div>`;
-
-    tourEl.querySelectorAll("button.lp-tour-card").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const inp = document.getElementById("proFilterInput");
-        inp.value = btn.dataset.q;
-        renderProFeed(inp.value);
-      });
-    });
+  // 1. Compact Live Radar Banner (expands cleanly when Tier 1 matches are live)
+  const liveEl = document.getElementById("proLiveBanner");
+  if (liveEl) {
+    if (mergedLive.length > 0) {
+      liveEl.innerHTML = `
+        <div class="pro-live-box active">
+          <div class="pro-live-head">
+            <span class="lp-tour-status live">● LIVE NOW (${mergedLive.length})</span>
+            <span class="lp-sources-tag">OpenDota • STRATZ • Liquipedia</span>
+          </div>
+          <div class="pro-live-rows">
+            ${mergedLive
+              .map(
+                (m) => `<div class="lp-match-row">
+                  <div class="lp-team-side left">${teamLogoHtml(m.radiant_logo, m.radiant_name)}<span class="lp-team-name">${esc(m.radiant_name)}</span></div>
+                  <div class="lp-mid"><span class="lp-mid-live">● LIVE</span><div class="pro-live-lg">${esc(m.league_name)}</div></div>
+                  <div class="lp-team-side right"><span class="lp-team-name">${esc(m.dire_name)}</span>${teamLogoHtml(m.dire_logo, m.dire_name)}</div>
+                </div>`
+              )
+              .join("")}
+          </div>
+        </div>`;
+    } else {
+      const nextMatch = upcomingMatches[0];
+      liveEl.innerHTML = `
+        <div class="pro-radar-bar">
+          <span class="radar-dot"></span>
+          <span class="radar-txt">${isFa ? "رادار زنده: مسابقه Tier 1 در حال اجرا نیست" : "Live Radar: 0 Tier 1 matches live right now"}</span>
+          ${nextMatch ? `<span class="radar-next">${isFa ? "بعدی:" : "Next:"} <b>${esc(nextMatch.radiant_name)}</b> vs <b>${esc(nextMatch.dire_name)}</b></span>` : ""}
+        </div>`;
+    }
   }
 
-  // 2. Liquipedia Status Filter Bar (All / Live / Upcoming / Completed)
-  const stEl = document.getElementById("proStatusTabs");
-  if (stEl) {
-    const tabs = [
-      { key: "all", label: isFa ? "همه" : "All", count: mergedLive.length + upcomingList.length + completedList.length },
-      { key: "live", label: isFa ? "● زنده" : "● Live", count: mergedLive.length, isLive: true },
-      { key: "upcoming", label: isFa ? "پیش‌رو" : "Upcoming", count: upcomingList.length },
-      { key: "completed", label: isFa ? "نتایج" : "Completed", count: completedList.length },
-    ];
-    stEl.innerHTML = tabs
-      .map(
-        (tb) => `<button class="lp-st-btn ${tb.isLive && tb.count > 0 ? "has-live" : ""} ${STATE.proStatusFilter === tb.key ? "active" : ""}" data-st="${tb.key}">
-          <span>${tb.label}</span>
-          <span class="lp-st-cnt tabular-nums">${tb.count}</span>
-        </button>`
-      )
-      .join("");
-    stEl.querySelectorAll(".lp-st-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        STATE.proStatusFilter = btn.dataset.st;
-        renderProFeed(document.getElementById("proFilterInput")?.value || "");
-      });
-    });
-  }
-
-  // 3. Filter matches by status + search
-  let pool = [];
-  if (STATE.proStatusFilter === "live") pool = mergedLive;
-  else if (STATE.proStatusFilter === "upcoming") pool = upcomingList;
-  else if (STATE.proStatusFilter === "completed") pool = completedList;
-  else pool = [...mergedLive, ...upcomingList, ...completedList];
-
-  const filtered = pool.filter(
-    (m) =>
+  // 2. Choose-a-Tournament Selector Grid (Clean, NO dump of all matches!)
+  const gridEl = document.getElementById("proTournamentsGrid");
+  const allTours = STATE.proFeed.tournaments || [];
+  const filteredTours = allTours.filter(
+    (t) =>
       !q ||
-      (m.league_name || "").toLowerCase().includes(q) ||
-      (m.radiant_name || "").toLowerCase().includes(q) ||
-      (m.dire_name || "").toLowerCase().includes(q)
+      (t.name || "").toLowerCase().includes(q) ||
+      (t.champion || "").toLowerCase().includes(q) ||
+      (t.runner_up || "").toLowerCase().includes(q)
   );
 
-  const grid = document.getElementById("proMatchesGrid");
-  if (!filtered.length) {
-    const emptyMsg =
-      STATE.proStatusFilter === "live"
-        ? isFa
-          ? "در حال حاضر هیچ مسابقه زنده پرویی در جریان نیست."
-          : "No live pro match is in progress right now."
-        : isFa
-        ? "مسابقه‌ای مطابق فیلتر پیدا نشد."
-        : `No matches found for "${esc(filter)}".`;
-    grid.innerHTML = `<div class="loading">${emptyMsg}</div>`;
+  if (gridEl) {
+    if (!filteredTours.length) {
+      gridEl.innerHTML = `<div class="loading" style="grid-column:1/-1">${isFa ? "تورنمنتی با این جستجو پیدا نشد." : `No tournaments matching "${esc(filter)}".`}</div>`;
+    } else {
+      gridEl.innerHTML = filteredTours
+        .map((t) => {
+          const isLive = t.status === "live";
+          const dateRange =
+            t.start_time && t.latest_start_time
+              ? `${fmtShortDate(t.start_time)} – ${fmtShortDate(t.latest_start_time)}`
+              : fmtShortDate(t.latest_start_time);
+          const finalRow =
+            t.champion && t.runner_up
+              ? `<div class="ts-final-box">
+                  <div class="ts-final-side win">
+                    <span class="ts-trophy">🏆</span>
+                    ${teamLogoHtml(t.champion_logo, t.champion, "sm")}
+                    <span class="ts-tname">${esc(t.champion)}</span>
+                  </div>
+                  <span class="ts-gf-score tabular-nums">${esc(t.gf_score || "Final")}</span>
+                  <div class="ts-final-side right">
+                    <span class="ts-tname muted">${esc(t.runner_up)}</span>
+                    ${teamLogoHtml(t.runner_up_logo, t.runner_up, "sm")}
+                  </div>
+                </div>`
+              : `<div class="ts-final-box pending"><span class="muted">${isFa ? "در حال برگزاری — برای مشاهده براکت و گروه‌ها کلیک کنید" : "In progress — open for live bracket & standings"}</span></div>`;
+
+          return `<article class="ts-card" data-lid="${t.league_id}" role="button" tabindex="0">
+            <div class="ts-card-top">
+              <span class="lp-tour-status ${isLive ? "live" : "t1"}">${isLive ? "● LIVE" : "TIER 1"}</span>
+              <span class="ts-date tabular-nums">${esc(dateRange)}</span>
+            </div>
+            <h3 class="ts-title">${esc(t.name)}</h3>
+            ${finalRow}
+            <div class="ts-metrics tabular-nums">
+              <span><b>${t.team_count || "—"}</b> ${isFa ? "تیم" : "Teams"}</span>
+              <span><b>${t.series_count || "—"}</b> ${isFa ? "سری" : "Series"}</span>
+              <span><b>${t.match_count || "—"}</b> ${isFa ? "بازی" : "Games"}</span>
+              ${t.unique_heroes ? `<span><b>${t.unique_heroes}</b> ${isFa ? "هیرو" : "Heroes"}</span>` : ""}
+            </div>
+            <div class="ts-cta">${dict.td_open_cta}</div>
+          </article>`;
+        })
+        .join("");
+
+      gridEl.querySelectorAll(".ts-card").forEach((card) => {
+        const open = () => openTournamentPage(card.dataset.lid);
+        card.addEventListener("click", open);
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
+        });
+      });
+    }
+  }
+
+  // 3. Compact Upcoming Tier 1 Events & Matches Section
+  const upEl = document.getElementById("proUpcomingSection");
+  if (upEl) {
+    if (!upcomingTours.length && !upcomingMatches.length) {
+      upEl.innerHTML = "";
+    } else {
+      upEl.innerHTML = `
+        <div class="pro-upcoming-wrap">
+          <div class="lp-tours-head">
+            <span>📅 ${dict.td_upcoming_hdr}</span>
+            <span class="lp-sources-tag">Liquipedia</span>
+          </div>
+          ${upcomingTours.length ? `<div class="lp-tours-strip" style="margin-bottom:${upcomingMatches.length ? "10px" : "0"}">
+            ${upcomingTours
+              .map(
+                (u) => `<a class="lp-tour-card upcoming" href="https://liquipedia.net/dota2/${encodeURI(u.href || "")}" target="_blank" rel="noopener">
+                  <span class="lp-tour-status up">UPCOMING</span>
+                  <span class="lp-tour-name">${esc(u.name)}</span>
+                </a>`
+              )
+              .join("")}
+          </div>` : ""}
+          ${upcomingMatches.length ? `<div class="lp-rows pro-up-rows">
+            ${upcomingMatches
+              .map(
+                (m) => `<div class="lp-match-row">
+                  <div class="lp-team-side left">${teamLogoHtml(m.radiant_logo, m.radiant_name)}<span class="lp-team-name">${esc(m.radiant_name)}</span></div>
+                  <div class="lp-mid"><span class="lp-mid-vs">vs</span><div class="pro-live-lg">${esc(m.league_name)}</div></div>
+                  <div class="lp-team-side right"><span class="lp-team-name">${esc(m.dire_name)}</span>${teamLogoHtml(m.dire_logo, m.dire_name)}</div>
+                </div>`
+              )
+              .join("")}
+          </div>` : ""}
+        </div>`;
+    }
+  }
+}
+
+/* ================= DEDICATED TOURNAMENT DETAIL PAGE (LIQUIPEDIA STYLE) ================= */
+
+async function openTournamentPage(leagueId, subtab = "bracket") {
+  STATE.activeTourId = String(leagueId);
+  STATE.activeTourSubtab = subtab;
+  STATE.tourSeriesStage = "all";
+  STATE.tourSeriesQuery = "";
+  switchTab("tournament-detail", "pro");
+
+  const bodyEl = document.getElementById("tourDetailBody");
+  if (!STATE.tournamentsData && bodyEl) {
+    bodyEl.innerHTML = `<div class="loading">🏆 Loading tournament bracket, standings &amp; hero statistics...</div>`;
+  }
+  await ensureTournamentsData();
+  renderTournamentDetailPage(STATE.activeTourId);
+}
+
+function renderSeriesGamesPills(games) {
+  if (!games || !games.length) return "";
+  return `<div class="bm-games">
+    ${games
+      .map(
+        (g) => `<button class="bm-game-pill" data-mid="${g.match_id}" title="Analyze Game ${g.num} (${g.rad_score}-${g.dire_score} • ${fmtTime(g.duration)})">G${g.num}</button>`
+      )
+      .join("")}
+  </div>`;
+}
+
+function renderBracketMatchCard(s, isGrandFinal = false) {
+  if (!s) return "";
+  const aWin = s.winner === "a";
+  const bWin = s.winner === "b";
+  return `<div class="bm-card ${isGrandFinal ? "gf" : ""}">
+    <div class="bm-meta">
+      <span>${isGrandFinal ? "🏆 GRAND FINAL" : esc(s.format || "Bo3")}</span>
+      ${renderSeriesGamesPills(s.games)}
+    </div>
+    <div class="bm-team ${aWin ? "win" : bWin ? "loss" : ""}">
+      <div class="bm-t-left">${teamLogoHtml(s.team_a?.logo, s.team_a?.name, "sm")}<span class="bm-t-name">${esc(s.team_a?.name || "TBD")}</span></div>
+      <span class="bm-score tabular-nums">${s.score_a}</span>
+    </div>
+    <div class="bm-team ${bWin ? "win" : aWin ? "loss" : ""}">
+      <div class="bm-t-left">${teamLogoHtml(s.team_b?.logo, s.team_b?.name, "sm")}<span class="bm-t-name">${esc(s.team_b?.name || "TBD")}</span></div>
+      <span class="bm-score tabular-nums">${s.score_b}</span>
+    </div>
+  </div>`;
+}
+
+function renderSeriesRowCard(s) {
+  const aWin = s.winner === "a";
+  const bWin = s.winner === "b";
+  const stageMap = { grand_final: "GRAND FINAL", playoffs: "PLAYOFFS", group: "GROUP STAGE" };
+  const stageCls = s.stage === "grand_final" ? "gf" : s.stage === "playoffs" ? "po" : "gs";
+  return `<div class="ts-series-row">
+    <div class="ts-sr-top">
+      <span class="ts-stage-pill ${stageCls}">${stageMap[s.stage] || "SERIES"}</span>
+      <span class="ts-fmt-tag">${esc(s.format || "Bo3")} &bull; ${fmtShortDate(s.start_time)}</span>
+      ${renderSeriesGamesPills(s.games)}
+    </div>
+    <div class="ts-sr-main">
+      <div class="lp-team-side left">
+        ${teamLogoHtml(s.team_a?.logo, s.team_a?.name)}
+        <span class="lp-team-name ${aWin ? "win" : ""}">${esc(s.team_a?.name)}</span>
+      </div>
+      <div class="ts-sr-score tabular-nums">
+        <span class="${aWin ? "win" : ""}">${s.score_a}</span>
+        <span class="sep">–</span>
+        <span class="${bWin ? "win" : ""}">${s.score_b}</span>
+      </div>
+      <div class="lp-team-side right">
+        <span class="lp-team-name ${bWin ? "win" : ""}">${esc(s.team_b?.name)}</span>
+        ${teamLogoHtml(s.team_b?.logo, s.team_b?.name)}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderTournamentDetailPage(leagueId) {
+  const data = STATE.tournamentsData?.tournaments?.[String(leagueId)];
+  const dict = I18N[STATE.lang] || I18N.en;
+  const isFa = STATE.lang === "fa";
+
+  const bodyEl = document.getElementById("tourDetailBody");
+  if (!data) {
+    if (bodyEl) bodyEl.innerHTML = `<div class="loading">Tournament details are syncing. Please refresh in a moment.</div>`;
     return;
   }
 
-  // Group cleanly by Tournament (Liquipedia style) — preserving Live -> Upcoming -> Latest order
-  const groups = [];
-  const groupIdx = new Map();
-  for (const m of filtered) {
-    const gKey = `${m.status === "live" ? "0" : m.status === "upcoming" ? "1" : "2"}|${m.league_name || "Pro League"}`;
-    if (!groupIdx.has(gKey)) {
-      groupIdx.set(gKey, groups.length);
-      groups.push({ name: m.league_name || "Pro League", status: m.status, items: [] });
-    }
-    groups[groupIdx.get(gKey)].items.push(m);
+  const s = data.summary;
+
+  // Quick tournament switcher pills
+  const swEl = document.getElementById("tdQuickSwitch");
+  if (swEl && STATE.proFeed?.tournaments) {
+    swEl.innerHTML = STATE.proFeed.tournaments
+      .map(
+        (t) => `<button class="td-sw-pill ${String(t.league_id) === String(leagueId) ? "active" : ""}" data-lid="${t.league_id}">${esc(t.name)}</button>`
+      )
+      .join("");
+    swEl.querySelectorAll(".td-sw-pill").forEach((b) => {
+      b.addEventListener("click", () => openTournamentPage(b.dataset.lid, STATE.activeTourSubtab));
+    });
   }
 
-  // Render Minimal Liquipedia Preview Rows: ONLY Team Name + Team Logo (no scores/duration/IDs clutter!)
-  grid.innerHTML = groups
-    .map((g) => {
-      const badgeCls = g.status === "live" ? "live" : g.status === "upcoming" ? "up" : "done";
-      const badgeTxt = g.status === "live" ? "● LIVE" : g.status === "upcoming" ? "UPCOMING" : "RESULTS";
-      return `
-      <div class="lp-group">
-        <div class="lp-group-head">
-          <span class="lp-group-title">🏆 ${esc(g.name)}</span>
-          <span class="lp-tour-status ${badgeCls}">${badgeTxt}</span>
+  // Hero Header Card
+  const hdrEl = document.getElementById("tourDetailHeader");
+  if (hdrEl) {
+    const champHtml = s.champion
+      ? `<div class="td-champ-strip">
+          <div class="td-champ-side win">
+            <span class="td-champ-lbl">🏆 ${isFa ? "قهرمان" : "CHAMPION"}</span>
+            <div class="td-champ-team">${teamLogoHtml(s.champion_logo, s.champion, "lg")}<span>${esc(s.champion)}</span></div>
+          </div>
+          <div class="td-gf-mid tabular-nums">
+            <div class="td-gf-score">${esc(s.gf_score || "Final")}</div>
+            <div class="td-gf-sub">GRAND FINAL</div>
+          </div>
+          <div class="td-champ-side right">
+            <span class="td-champ-lbl">${isFa ? "نایب‌قهرمان" : "RUNNER-UP"}</span>
+            <div class="td-champ-team"><span>${esc(s.runner_up)}</span>${teamLogoHtml(s.runner_up_logo, s.runner_up, "lg")}</div>
+          </div>
+        </div>`
+      : "";
+
+    hdrEl.innerHTML = `
+      <div class="td-head-top">
+        <div class="td-title-wrap">
+          <span class="lp-tour-status ${s.status === "live" ? "live" : "t1"}">${s.status === "live" ? "● LIVE" : "TIER 1"}</span>
+          <h1>${esc(s.name)}</h1>
         </div>
-        <div class="lp-rows">
-          ${g.items
-            .map((m) => {
-              const clickable = Boolean(m.match_id && m.status === "completed");
-              const centerTag =
-                m.status === "live"
-                  ? `<span class="lp-mid-live">● LIVE</span>`
-                  : m.status === "upcoming"
-                  ? `<span class="lp-mid-vs">vs</span>`
-                  : `<span class="lp-mid-vs">vs</span>`;
-              const radWinCls = m.status === "completed" && m.radiant_win ? "win" : "";
-              const direWinCls = m.status === "completed" && !m.radiant_win ? "win" : "";
-              return `<div class="lp-match-row ${clickable ? "clickable" : ""}" ${clickable ? `data-mid="${m.match_id}"` : ""}>
-                <div class="lp-team-side left">
-                  ${teamLogoHtml(m.radiant_logo, m.radiant_name)}
-                  <span class="lp-team-name ${radWinCls}">${esc(m.radiant_name)}</span>
-                </div>
-                <div class="lp-mid">${centerTag}</div>
-                <div class="lp-team-side right">
-                  <span class="lp-team-name ${direWinCls}">${esc(m.dire_name)}</span>
-                  ${teamLogoHtml(m.dire_logo, m.dire_name)}
-                </div>
-              </div>`;
-            })
-            .join("")}
+        <span class="ts-date tabular-nums">${fmtShortDate(s.start_time)} – ${fmtShortDate(s.latest_start_time)}</span>
+      </div>
+      ${champHtml}
+      <div class="td-kpi-bar tabular-nums">
+        <div class="td-kpi"><span>${isFa ? "تیم‌ها" : "Teams"}</span><b>${s.team_count}</b></div>
+        <div class="td-kpi"><span>${isFa ? "سری‌ها" : "Series"}</span><b>${s.series_count}</b></div>
+        <div class="td-kpi"><span>${isFa ? "بازی‌ها" : "Games"}</span><b>${s.match_count}</b></div>
+        <div class="td-kpi"><span>${isFa ? "هیروهای یونیک" : "Unique Heroes"}</span><b>${s.unique_heroes || "—"}</b></div>
+        <div class="td-kpi"><span>Radiant WR</span><b style="color:${s.radiant_wr >= 50 ? "var(--radiant)" : "var(--dire)"}">${s.radiant_wr}%</b></div>
+        <div class="td-kpi"><span>${isFa ? "میانگین زمان" : "Avg Duration"}</span><b>${fmtTime(s.avg_duration)}</b></div>
+      </div>`;
+  }
+
+  // 4 Sub-tabs
+  const tabsEl = document.getElementById("tourDetailTabs");
+  if (tabsEl) {
+    const tabs = [
+      { key: "bracket", icon: "🏆", label: dict.td_bracket },
+      { key: "groups", icon: "📊", label: dict.td_groups },
+      { key: "series", icon: "⚔️", label: `${dict.td_series} (${(data.all_series || []).length})` },
+      { key: "heroes", icon: "📈", label: dict.td_heroes },
+    ];
+    tabsEl.innerHTML = tabs
+      .map(
+        (tb) => `<button class="subtab-btn ${STATE.activeTourSubtab === tb.key ? "active" : ""}" data-tst="${tb.key}">${tb.icon} ${tb.label}</button>`
+      )
+      .join("");
+    tabsEl.querySelectorAll(".subtab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        STATE.activeTourSubtab = btn.dataset.tst;
+        renderTournamentDetailPage(leagueId);
+      });
+    });
+  }
+
+  // Render active subtab
+  if (STATE.activeTourSubtab === "bracket") {
+    const br = data.bracket || {};
+    const ubRounds = br.upper_rounds || [];
+    const lbRounds = br.lower_rounds || [];
+    const gf = br.grand_final;
+
+    const renderTrack = (rounds, trackTitle, trackCls, includeGf = false) => {
+      if (!rounds.length && !includeGf) return "";
+      const colsHtml = rounds
+        .map(
+          (r, rIdx) => `<div class="br-col ${rIdx < rounds.length - 1 || includeGf ? "has-next" : ""}">
+            <div class="br-col-head">${esc(r.title)}</div>
+            <div class="br-col-matches">${(r.series || []).map((sr) => `<div class="br-node">${renderBracketMatchCard(sr, false)}</div>`).join("")}</div>
+          </div>`
+        )
+        .join("");
+      const gfCol =
+        includeGf && gf
+          ? `<div class="br-col gf-col">
+              <div class="br-col-head gf">🏆 Grand Final</div>
+              <div class="br-col-matches"><div class="br-node">${renderBracketMatchCard(gf, true)}</div></div>
+            </div>`
+          : "";
+      return `<div class="br-section ${trackCls}">
+        <div class="br-sec-title"><span>${trackTitle}</span><span class="br-hint">← Scroll diagram &bull; Tap G1/G2/G3 to analyze →</span></div>
+        <div class="br-scroll ltr-lock">
+          <div class="br-grid">${colsHtml}${gfCol}</div>
         </div>
       </div>`;
-    })
-    .join("");
+    };
 
-  grid.querySelectorAll(".lp-match-row.clickable").forEach((row) => {
-    row.addEventListener("click", () => openMatchAnalyzer(row.dataset.mid));
+    bodyEl.innerHTML =
+      renderTrack(ubRounds, isFa ? "🏆 براکت بالایی و فینال بزرگ" : "🏆 Upper Bracket & Grand Final", "upper", true) +
+      renderTrack(lbRounds, isFa ? "🔥 براکت حذفی (Lower Bracket)" : "🔥 Lower Bracket (Elimination)", "lower", false);
+  } else if (STATE.activeTourSubtab === "groups") {
+    const standings = data.standings || [];
+    const gsSeries = data.group_series || [];
+
+    const standingsHtml = `
+      <div class="panel">
+        <div class="panel-title">
+          <span>📊 ${isFa ? "جدول رده‌بندی مرحله گروهی" : "Group Stage Standings"}</span>
+          <div class="gs-legend">
+            <span class="gsl-item upper">■ ${isFa ? "براکت بالایی" : "Upper"}</span>
+            <span class="gsl-item lower">■ ${isFa ? "براکت پایینی" : "Lower"}</span>
+            <span class="gsl-item elim">■ ${isFa ? "حذف‌شده" : "Eliminated"}</span>
+          </div>
+        </div>
+        <div class="gs-table-wrap">
+          <table class="gs-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>${isFa ? "تیم" : "Team"}</th>
+                <th>${isFa ? "سری (W-D-L)" : "Series"}</th>
+                <th>${isFa ? "مپ (W-L)" : "Maps"}</th>
+                <th>${isFa ? "برد %" : "Win %"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${standings
+                .map(
+                  (r) => `<tr class="zone-${r.zone}">
+                    <td class="gs-rank tabular-nums">${r.rank}</td>
+                    <td class="gs-team">${teamLogoHtml(r.logo, r.name, "sm")}<span>${esc(r.name)}</span></td>
+                    <td class="tabular-nums"><b>${r.sw}</b>-${r.sd}-${r.sl}</td>
+                    <td class="tabular-nums">${r.mw}-${r.ml}</td>
+                    <td class="gs-wr tabular-nums">
+                      <div class="gs-wr-cell">
+                        <span style="color:${r.win_pct >= 55 ? "var(--radiant)" : r.win_pct >= 45 ? "var(--gold)" : "var(--dire)"}">${r.win_pct}%</span>
+                        <div class="bar-track" style="width:54px"><div class="bar-fill" style="width:${r.win_pct}%;background:${r.win_pct >= 55 ? "var(--radiant)" : r.win_pct >= 45 ? "var(--gold)" : "var(--dire)"}"></div></div>
+                      </div>
+                    </td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    const gsMatchesHtml = gsSeries.length
+      ? `<div class="panel">
+          <div class="panel-title"><span>⚔️ ${isFa ? "نتایج دورهای گروهی" : "Group Stage Roundups & Results"} (${gsSeries.length})</span></div>
+          <div class="ts-series-grid">${gsSeries.map(renderSeriesRowCard).join("")}</div>
+        </div>`
+      : "";
+
+    bodyEl.innerHTML = standingsHtml + gsMatchesHtml;
+  } else if (STATE.activeTourSubtab === "series") {
+    const allS = data.all_series || [];
+    const stFilter = STATE.tourSeriesStage;
+    const sq = STATE.tourSeriesQuery.trim().toLowerCase();
+    const list = allS.filter((sr) => {
+      if (stFilter !== "all" && sr.stage !== stFilter) return false;
+      if (sq && !(sr.team_a?.name || "").toLowerCase().includes(sq) && !(sr.team_b?.name || "").toLowerCase().includes(sq)) return false;
+      return true;
+    });
+
+    bodyEl.innerHTML = `
+      <div class="td-series-controls">
+        <div class="td-stage-pills">
+          ${[
+            ["all", isFa ? "همه" : "All"],
+            ["grand_final", isFa ? "فینال بزرگ" : "Grand Final"],
+            ["playoffs", isFa ? "پلی‌آف" : "Playoffs"],
+            ["group", isFa ? "گروهی" : "Group Stage"],
+          ]
+            .map(([k, lbl]) => `<button class="lp-st-btn ${stFilter === k ? "active" : ""}" data-sst="${k}">${lbl}</button>`)
+            .join("")}
+        </div>
+        <input id="tdSeriesSearch" type="search" value="${esc(STATE.tourSeriesQuery)}" placeholder="${isFa ? "فیلتر بر اساس نام تیم..." : "Filter by team name..."}" />
+      </div>
+      <div class="ts-series-grid">
+        ${list.length ? list.map(renderSeriesRowCard).join("") : `<div class="loading">No series match this filter.</div>`}
+      </div>`;
+
+    bodyEl.querySelectorAll(".td-stage-pills .lp-st-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        STATE.tourSeriesStage = b.dataset.sst;
+        renderTournamentDetailPage(leagueId);
+      });
+    });
+    const srInp = bodyEl.querySelector("#tdSeriesSearch");
+    if (srInp) {
+      srInp.addEventListener("input", (e) => {
+        STATE.tourSeriesQuery = e.target.value;
+        renderTournamentDetailPage(leagueId);
+        const refocus = document.getElementById("tdSeriesSearch");
+        if (refocus) {
+          refocus.focus();
+          refocus.setSelectionRange(refocus.value.length, refocus.value.length);
+        }
+      });
+    }
+  } else if (STATE.activeTourSubtab === "heroes") {
+    const hs = data.hero_stats || {};
+    const rawHeroes = (hs.heroes || []).slice();
+    if (!rawHeroes.length) {
+      bodyEl.innerHTML = `<div class="loading">Hero draft statistics are syncing for this tournament.</div>`;
+    } else {
+      const mostContested = rawHeroes.slice().sort((a, b) => b.contested - a.contested)[0];
+      const mostPicked = rawHeroes.slice().sort((a, b) => b.picks - a.picks)[0];
+      const mostBanned = rawHeroes.slice().sort((a, b) => b.bans - a.bans)[0];
+      const minPicksWr = Math.max(5, Math.round((hs.total_games || 50) * 0.06));
+      const bestWr = rawHeroes
+        .filter((h) => h.picks >= minPicksWr)
+        .sort((a, b) => b.wr - a.wr || b.picks - a.picks)[0] || rawHeroes[0];
+
+      const sortKey = STATE.tourHeroSort;
+      const sorted = rawHeroes.slice().sort((a, b) => {
+        if (sortKey === "picks") return b.picks - a.picks || b.wr - a.wr;
+        if (sortKey === "bans") return b.bans - a.bans || b.contested - a.contested;
+        if (sortKey === "wr") return (b.picks >= 5 ? b.wr : -1) - (a.picks >= 5 ? a.wr : -1) || b.picks - a.picks;
+        return b.contested - a.contested || b.picks - a.picks;
+      });
+
+      const spotCard = (lbl, h, metric) =>
+        h
+          ? `<div class="th-spot hero-clickable" data-hid="${h.id}">
+              <img src="${esc(h.img)}" alt="${esc(h.name)}" />
+              <div style="min-width:0">
+                <div class="th-spot-lbl">${lbl}</div>
+                <div class="th-spot-name">${esc(h.name)}</div>
+                <div class="th-spot-val tabular-nums">${metric}</div>
+              </div>
+            </div>`
+          : "";
+
+      bodyEl.innerHTML = `
+        <div class="th-spots-grid">
+          ${spotCard("🔥 Most Contested", mostContested, `${mostContested.contest_pct}% (${mostContested.picks}p / ${mostContested.bans}b)`)}
+          ${spotCard("⚔️ Most Picked", mostPicked, `${mostPicked.picks} picks • ${mostPicked.wr}% WR`)}
+          ${spotCard("🚫 Most Banned", mostBanned, `${mostBanned.bans} bans (${mostBanned.ban_pct}%)`)}
+          ${spotCard("👑 Highest Win Rate", bestWr, `${bestWr.wr}% WR (${bestWr.picks} games)`)}
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">
+            <span>📈 ${isFa ? "آمار کامل پیک و بن هیروها" : "Liquipedia Draft Hero Statistics"} (${hs.total_games} ${isFa ? "بازی" : "Games"})</span>
+            <div class="th-sort-pills">
+              ${[
+                ["contested", "P+B %"],
+                ["picks", "Most Picked"],
+                ["bans", "Most Banned"],
+                ["wr", "Win Rate"],
+              ]
+                .map(([k, lbl]) => `<button class="lp-st-btn ${sortKey === k ? "active" : ""}" data-hsort="${k}">${lbl}</button>`)
+                .join("")}
+            </div>
+          </div>
+          <div class="gs-table-wrap">
+            <table class="gs-table th-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Hero</th>
+                  <th>P+B %</th>
+                  <th>Picks</th>
+                  <th>Win %</th>
+                  <th>Bans</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sorted
+                  .slice(0, 40)
+                  .map(
+                    (h, idx) => `<tr class="th-row hero-clickable" data-hid="${h.id}">
+                      <td class="gs-rank tabular-nums">${idx + 1}</td>
+                      <td class="th-hero-cell"><img src="${esc(h.img)}" alt="${esc(h.name)}" loading="lazy" /><span>${esc(h.name)}</span></td>
+                      <td class="tabular-nums">
+                        <div class="gs-wr-cell">
+                          <b>${h.contest_pct}%</b>
+                          <div class="bar-track" style="width:54px"><div class="bar-fill" style="width:${h.contest_pct}%;background:var(--brand-cerulean)"></div></div>
+                        </div>
+                      </td>
+                      <td class="tabular-nums">${h.picks} <span class="muted">(${h.pick_pct}%)</span></td>
+                      <td class="tabular-nums" style="font-weight:800;color:${h.picks ? (h.wr >= 55 ? "var(--radiant)" : h.wr >= 48 ? "var(--gold)" : "var(--dire)") : "var(--text-muted)"}">${h.picks ? `${h.wr}%` : "—"}</td>
+                      <td class="tabular-nums">${h.bans} <span class="muted">(${h.ban_pct}%)</span></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+
+      bodyEl.querySelectorAll(".th-sort-pills .lp-st-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          STATE.tourHeroSort = b.dataset.hsort;
+          renderTournamentDetailPage(leagueId);
+        });
+      });
+      bodyEl.querySelectorAll(".hero-clickable").forEach((el) => {
+        el.addEventListener("click", () => openHeroPage(Number(el.dataset.hid), null, "tournament-detail"));
+      });
+    }
+  }
+
+  // Wire all G1/G2/G3 game pills -> 4-Page Match Analyzer
+  bodyEl.querySelectorAll(".bm-game-pill").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openMatchAnalyzer(btn.dataset.mid);
+    });
   });
 }
 
@@ -1121,6 +1586,8 @@ async function analyzeMatch(matchId) {
           const h = heroInfo(p.hero_id);
           const items = [0,1,2,3,4,5].map((i) => itemImg(p[`item_${i}`]));
           const neutral = itemImg(p.item_neutral);
+          const hasScepter = Boolean(p.aghanims_scepter) || [0,1,2,3,4,5].some((i) => Number(p[`item_${i}`]) === 108);
+          const hasShard = Boolean(p.aghanims_shard);
           return `<div class="p-card ${isDire ? "dire" : ""}">
             <div class="p-card-head"><span class="p-lvl">${p.level || 1}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name || p.personaname || "Anonymous")}</span></div>
             <img class="hero" src="${esc(h.img)}" alt="${esc(h.name)}" />
@@ -1128,10 +1595,7 @@ async function analyzeMatch(matchId) {
             <div class="p-substats"><span>GPM <b>${p.gold_per_min}</b> / XPM <b>${p.xp_per_min}</b></span><span>LH ${p.last_hits}/${p.denies}</span></div>
             <div class="items-6">${items.map((src) => src ? `<img src="${esc(src)}" />` : `<div class="item-empty"></div>`).join("")}</div>
             <div class="p-extras">
-              <div class="aghs-row">
-                <span class="aghs-chip ${p.aghanims_scepter ? "on-scepter" : ""}">★ AGHS</span>
-                <span class="aghs-chip ${p.aghanims_shard ? "on-shard" : ""}">♦ SHARD</span>
-              </div>
+              ${aghsHudHtml(hasScepter, hasShard)}
               <div class="neutral-orb">${neutral ? `<img src="${esc(neutral)}" />` : ""}</div>
             </div>
           </div>`;
@@ -1507,7 +1971,14 @@ async function init() {
     applyLang();
   });
   document.getElementById("brandHome")?.addEventListener("click", () => switchTab("meta"));
-  document.getElementById("heroDetailBackBtn")?.addEventListener("click", () => switchTab(STATE.prevTab || "heroes"));
+  document.getElementById("heroDetailBackBtn")?.addEventListener("click", () => {
+    if (STATE.prevTab === "tournament-detail" && STATE.activeTourId) {
+      switchTab("tournament-detail", "pro");
+    } else {
+      switchTab(STATE.prevTab || "heroes");
+    }
+  });
+  document.getElementById("tourDetailBackBtn")?.addEventListener("click", () => switchTab("pro"));
   document.getElementById("proFilterInput").addEventListener("input", (e) => renderProFeed(e.target.value));
   document.getElementById("proLiveRefreshBtn")?.addEventListener("click", () => refreshLiveProMatches());
   document.getElementById("heroSearchInput")?.addEventListener("input", (e) => {
@@ -1523,8 +1994,16 @@ async function init() {
     analyzeMatch(document.getElementById("matchIdInput").value.trim());
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && STATE.currentTab === "hero-detail") {
-      switchTab(STATE.prevTab || "heroes");
+    if (e.key === "Escape") {
+      if (STATE.currentTab === "hero-detail") {
+        if (STATE.prevTab === "tournament-detail" && STATE.activeTourId) {
+          switchTab("tournament-detail", "pro");
+        } else {
+          switchTab(STATE.prevTab || "heroes");
+        }
+      } else if (STATE.currentTab === "tournament-detail") {
+        switchTab("pro");
+      }
     }
   });
 

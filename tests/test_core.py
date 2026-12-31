@@ -11,6 +11,7 @@ from d2_tb.clients.opendota import OpenDotaClient
 from d2_tb.bot.handlers import build_pro_caption, build_personal_caption
 from d2_tb.bot.i18n import match_button_action, build_main_keyboard
 from d2_tb.rendering.scorecard import ScorecardRenderer
+from d2_tb.rendering.tournament_builder import build_tournament_detail
 
 
 class TestStateManager(unittest.TestCase):
@@ -106,6 +107,47 @@ class TestCaptions(unittest.TestCase):
         self.assertIn("VICTORY", cap)
         self.assertIn("10/2/15", cap)
         self.assertIn("650", cap)
+
+
+class TestTournamentBuilder(unittest.TestCase):
+    def test_series_bracket_standings_and_heroes(self):
+        team_map = {
+            1: {"name": "Team Liquid", "logo": "https://img/liquid.png"},
+            2: {"name": "Team Spirit", "logo": "https://img/spirit.png"},
+            3: {"name": "PARIVISION", "logo": "https://img/pari.png"},
+            4: {"name": "Team Yandex", "logo": "https://img/yandex.png"},
+        }
+        heroes_dict = {
+            "1": {"id": 1, "name": "Anti-Mage", "img": "https://img/am.png"},
+            "2": {"id": 2, "name": "Axe", "img": "https://img/axe.png"},
+        }
+        raw_matches = [
+            # Group Stage Bo2 (draw 1-1)
+            {"match_id": 1001, "series_id": 500, "series_type": 3, "radiant_team_id": 1, "dire_team_id": 2, "radiant_win": True, "duration": 2100, "start_time": 100000},
+            {"match_id": 1002, "series_id": 500, "series_type": 3, "radiant_team_id": 2, "dire_team_id": 1, "radiant_win": True, "duration": 2200, "start_time": 103000},
+            # Playoff UB Bo3 (Liquid 2-0 PARIVISION)
+            {"match_id": 2001, "series_id": 600, "series_type": 1, "radiant_team_id": 1, "dire_team_id": 3, "radiant_win": True, "duration": 1800, "start_time": 200000},
+            {"match_id": 2002, "series_id": 600, "series_type": 1, "radiant_team_id": 3, "dire_team_id": 1, "radiant_win": False, "duration": 1900, "start_time": 203000},
+            # Grand Final Bo5 (Liquid 3-1 Spirit)
+            {"match_id": 3001, "series_id": 700, "series_type": 2, "radiant_team_id": 1, "dire_team_id": 2, "radiant_win": True, "duration": 2000, "start_time": 300000},
+            {"match_id": 3002, "series_id": 700, "series_type": 2, "radiant_team_id": 2, "dire_team_id": 1, "radiant_win": True, "duration": 2100, "start_time": 303000},
+            {"match_id": 3003, "series_id": 700, "series_type": 2, "radiant_team_id": 1, "dire_team_id": 2, "radiant_win": True, "duration": 2200, "start_time": 306000},
+            {"match_id": 3004, "series_id": 700, "series_type": 2, "radiant_team_id": 2, "dire_team_id": 1, "radiant_win": False, "duration": 2300, "start_time": 309000},
+        ]
+        raw_heroes = [
+            {"hero_id": 1, "picks": 5, "bans": 3, "wins": 4},
+            {"hero_id": 2, "picks": 2, "bans": 4, "wins": 1},
+        ]
+        detail = build_tournament_detail(20635, "DreamLeague S30", raw_matches, team_map, heroes_dict, raw_heroes)
+        self.assertIsNotNone(detail)
+        self.assertEqual(detail["summary"]["champion"], "Team Liquid")
+        self.assertEqual(detail["summary"]["runner_up"], "Team Spirit")
+        self.assertEqual(detail["summary"]["gf_score"], "3 - 1")
+        self.assertEqual(len(detail["standings"]), 2)
+        self.assertEqual(detail["bracket"]["grand_final"]["score_a"], 3)
+        self.assertEqual(detail["bracket"]["grand_final"]["score_b"], 1)
+        self.assertEqual(detail["hero_stats"]["heroes"][0]["name"], "Anti-Mage")
+        self.assertEqual(detail["hero_stats"]["heroes"][0]["contest_pct"], 100.0)
 
 
 if __name__ == "__main__":

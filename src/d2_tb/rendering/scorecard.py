@@ -188,6 +188,18 @@ class ScorecardRenderer:
         net_worth = p.get("net_worth") or p.get("total_gold") or 0
         acc_id = p.get("account_id")
         is_highlighted = bool(highlight_player_id and acc_id and int(acc_id) == int(highlight_player_id))
+        has_scepter = bool(p.get("aghanims_scepter")) or any(int(p.get(f"item_{i}") or 0) == 108 for i in range(6))
+        has_shard = bool(p.get("aghanims_shard"))
+        aghs_state = (
+            "both"
+            if (has_scepter and has_shard)
+            else "scepter_only"
+            if has_scepter
+            else "shard_only"
+            if has_shard
+            else "none"
+        )
+        aghs_img = _file_uri(str(PROJECT_ROOT / "docs" / "assets" / "aghs" / f"{aghs_state}.png"))
         return {
             "name": name,
             "level": p.get("level", 1),
@@ -204,8 +216,10 @@ class ScorecardRenderer:
             "tower_dmg": p.get("tower_damage", 0) or 0,
             "items": items,
             "neutral": neutral,
-            "scepter": bool(p.get("aghanims_scepter")),
-            "shard": bool(p.get("aghanims_shard")),
+            "scepter": has_scepter,
+            "shard": has_shard,
+            "aghs_img": aghs_img,
+            "aghs_active": has_scepter or has_shard,
             "highlighted": is_highlighted,
         }
 

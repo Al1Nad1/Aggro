@@ -16,6 +16,7 @@ from d2_tb.rendering.meta_roles import (
     get_hero_positions,
 )
 from d2_tb.rendering.hero_builds import analyze_hero_build
+from d2_tb.rendering.tournament_builder import build_tournament_detail, fetch_leagues_hero_stats
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -167,6 +168,7 @@ async def build_web_data() -> None:
                     "match_count": len(valid),
                     "latest_start_time": latest_ts,
                     "matches": packed,
+                    "raw_matches": valid,
                 })
 
         # Sort played Tier 1 tournaments by most recent match first
@@ -247,19 +249,42 @@ async def build_web_data() -> None:
             if x["name"].lower() not in played_names
         ]
 
+        # Build complete Liquipedia-grade Tournament Details (Brackets, Group Standings, Series, Hero Stats)
+        t1_league_ids = [g["league_id"] for g in tournament_groups]
+        logger.info(f"[WebData] Fetching complete Tournament Hero Stats via OpenDota Explorer for {len(t1_league_ids)} Tier 1 events...")
+        hero_stats_by_league = await asyncio.to_thread(fetch_leagues_hero_stats, t1_league_ids)
+
+        tournaments_detail_map: Dict[str, Any] = {}
+        tournament_summaries: List[Dict[str, Any]] = []
+        for g in tournament_groups:
+            lid = g["league_id"]
+            is_live_ev = g["name"].lower() in live_league_names
+            detail = build_tournament_detail(
+                league_id=lid,
+                league_name=g["name"],
+                raw_matches=g.get("raw_matches") or [],
+                team_map=team_map,
+                heroes_dict=heroes_dict,
+                raw_hero_rows=hero_stats_by_league.get(lid) or [],
+                is_live=is_live_ev,
+            )
+            if detail:
+                tournaments_detail_map[str(lid)] = detail
+                tournament_summaries.append(detail["summary"])
+
+        tournaments_payload = {
+            "updated_at": int(time.time()),
+            "order": [str(s["league_id"]) for s in tournament_summaries],
+            "tournaments": tournaments_detail_map,
+        }
+        (DOCS_DATA_DIR / "tournaments.json").write_text(
+            json.dumps(tournaments_payload, separators=(",", ":")), encoding="utf-8"
+        )
+
         pro_payload = {
             "updated_at": int(time.time()),
             "sources": ["OpenDota", "STRATZ", "Liquipedia"],
-            "tournaments": [
-                {
-                    "league_id": g["league_id"],
-                    "name": g["name"],
-                    "match_count": g["match_count"],
-                    "latest_start_time": g["latest_start_time"],
-                    "status": "live" if g["name"].lower() in live_league_names else "completed",
-                }
-                for g in tournament_groups
-            ],
+            "tournaments": tournament_summaries,
             "upcoming": upcoming_tournaments,
             "live_matches": live_matches,
             "upcoming_matches": upcoming_matches,

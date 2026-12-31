@@ -1,4 +1,4 @@
-const CACHE_NAME = "aggro-shell-v15";
+const CACHE_NAME = "aggro-shell-v16";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -18,6 +18,10 @@ const SHELL_ASSETS = [
   "./assets/roles/pos3.svg",
   "./assets/roles/pos4.svg",
   "./assets/roles/pos5.svg",
+  "./assets/aghs/none.png",
+  "./assets/aghs/scepter_only.png",
+  "./assets/aghs/shard_only.png",
+  "./assets/aghs/both.png",
 ];
 
 self.addEventListener("install", (event) => {
