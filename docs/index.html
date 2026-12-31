@@ -37,6 +37,9 @@
       </nav>
 
       <div class="top-actions">
+        <button id="steamAuthBtn" class="pill-btn steam-auth-btn" type="button" title="Steam32 Login / Guest">
+          <span class="sa-dot"></span><span id="steamAuthLabel" data-i18n="guest_login">Login</span>
+        </button>
         <button id="installBtn" class="pill-btn accent hidden"><span data-i18n="install_app">Install App</span></button>
         <button id="langBtn" class="pill-btn">🌐 فارسی</button>
       </div>
@@ -167,6 +170,17 @@
         <button id="tpClearTeamBtn" class="pill-btn" type="button">All Teams</button>
       </div>
       <div id="tpTeamGrid" class="tp-grid"></div>
+    </div>
+  </div>
+
+  <!-- OPTIONAL STEAM32 LOGIN / GUEST MODAL (PROFILE ONLY) -->
+  <div id="steamLoginModal" class="tp-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="slModalTitle">
+    <div class="tp-dialog sl-dialog">
+      <div class="tp-head">
+        <div id="slModalTitle" class="tp-title">🎮 <span data-i18n="sl_title">Steam32 Login</span></div>
+        <button id="slCloseBtn" class="tp-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="slBody" class="sl-body"></div>
     </div>
   </div>
 

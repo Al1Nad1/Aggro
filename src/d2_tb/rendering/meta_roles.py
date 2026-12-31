@@ -1,7 +1,7 @@
 from typing import Dict, List, Tuple, Any
 
 # Canonical Dota 2 position mapping:
-# 1 = Safe Carry, 2 = Mid Lane, 3 = Offlane, 4 = Soft Support, 5 = Hard Support
+# 1 = Safe Lane, 2 = Mid Lane, 3 = Offlane, 4 = Soft Support, 5 = Hard Support
 HERO_POSITIONS: Dict[int, List[int]] = {
     # Pos 1 / Carry-primary
     1: [1],          # Anti-Mage
@@ -143,7 +143,7 @@ HERO_POSITIONS: Dict[int, List[int]] = {
 }
 
 POSITIONS_META = [
-    {"pos": 1, "code": "POS 1", "title": "SAFE CARRY", "icon": "⚔️", "accent": "#f59e0b"},
+    {"pos": 1, "code": "POS 1", "title": "SAFE LANE", "icon": "⚔️", "accent": "#f59e0b"},
     {"pos": 2, "code": "POS 2", "title": "MID LANE", "icon": "⚡", "accent": "#38bdf8"},
     {"pos": 3, "code": "POS 3", "title": "OFFLANE", "icon": "🛡️", "accent": "#f97316"},
     {"pos": 4, "code": "POS 4", "title": "SOFT SUPP", "icon": "🎯", "accent": "#a855f7"},

@@ -173,6 +173,101 @@ body {
   color: var(--brand-cerulean);
   border-color: var(--border-cerulean);
 }
+.steam-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 170px;
+}
+.steam-auth-btn.signed-in {
+  border-color: var(--border-cerulean);
+  background: var(--brand-cerulean-tint);
+  color: #fff;
+  padding-inline-start: 5px;
+}
+.sa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.sa-dot.on { background: var(--radiant); box-shadow: 0 0 6px var(--radiant); }
+.sa-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+.sa-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Optional Steam32 Login / Guest Modal */
+.sl-dialog { max-width: 460px; }
+.sl-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sl-current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-surface-1);
+  border: 1px solid var(--border-cerulean);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.sl-cur-av {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-2);
+}
+.sl-cur-name { font-size: 14px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-guest-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--brand-cerulean);
+  background: var(--brand-cerulean-tint);
+  border: 1px solid var(--border-cerulean);
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+}
+.sl-desc { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.sl-form { display: flex; gap: 8px; }
+.sl-form input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 16px;
+  outline: none;
+}
+.sl-form input:focus { border-color: var(--brand-cerulean); box-shadow: var(--focus-ring); }
+.sl-footer-actions { display: flex; }
+.sl-guest-btn { width: 100%; padding: 8px 12px; text-align: center; }
+.sl-tip {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  padding: 8px 10px;
+  line-height: 1.45;
+}
 
 /* ================= CONTAINER & HEADS ================= */
 .container {
@@ -2032,8 +2127,12 @@ body {
   .brand-logo { width: 28px; height: 28px; border-radius: 5px; }
   .brand-title { font-size: 16px; letter-spacing: 2px; }
   .brand-sub { display: none; }
-  .top-actions { grid-column: 3; justify-self: end; }
-  .pill-btn { padding: 5px 9px; font-size: 11px; }
+  .top-actions { display: contents; }
+  #steamAuthBtn { grid-column: 1; grid-row: 1; justify-self: start; max-width: 112px; padding: 5px 8px; font-size: 10.5px; }
+  #installBtn { display: none; }
+  #langBtn { grid-column: 3; grid-row: 1; justify-self: end; }
+  .pill-btn { padding: 5px 8px; font-size: 11px; }
+  .sl-form { flex-direction: column; }
 
   .container { padding: 10px 10px calc(72px + env(safe-area-inset-bottom)); }
   .section-head { gap: 6px; margin-bottom: 8px; }

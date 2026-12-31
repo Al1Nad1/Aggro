@@ -545,6 +545,12 @@ class ScorecardRenderer:
             "dire_stacks": sum(p.get("camps_stacked") or 0 for p in dire_raw),
         }
 
+        ward_dir = PROJECT_ROOT / "docs" / "assets" / "wards"
+        obs_rad_uri = _file_uri(str(ward_dir / "obs_rad.png"))
+        obs_dire_uri = _file_uri(str(ward_dir / "obs_dire.png"))
+        sen_rad_uri = _file_uri(str(ward_dir / "sen_rad.png"))
+        sen_dire_uri = _file_uri(str(ward_dir / "sen_dire.png"))
+
         ward_dots = []
         for p in players:
             is_rad = p.get("player_slot", 0) < 128
@@ -552,15 +558,27 @@ class ScorecardRenderer:
             for w in (p.get("obs_log") or [])[:15]:
                 wx, wy = w.get("x"), w.get("y")
                 if wx is not None and wy is not None:
-                    sx = max(6.0, min(194.0, ((float(wx) - 64.0) / 128.0) * 200.0))
-                    sy = max(6.0, min(194.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
-                    ward_dots.append({"x": round(sx, 1), "y": round(sy, 1), "color": color, "kind": "obs"})
+                    sx = max(8.0, min(192.0, ((float(wx) - 64.0) / 128.0) * 200.0))
+                    sy = max(8.0, min(192.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
+                    ward_dots.append({
+                        "x": round(sx, 1),
+                        "y": round(sy, 1),
+                        "color": color,
+                        "kind": "obs",
+                        "icon": obs_rad_uri if is_rad else obs_dire_uri,
+                    })
             for w in (p.get("sen_log") or [])[:10]:
                 wx, wy = w.get("x"), w.get("y")
                 if wx is not None and wy is not None:
-                    sx = max(6.0, min(194.0, ((float(wx) - 64.0) / 128.0) * 200.0))
-                    sy = max(6.0, min(194.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
-                    ward_dots.append({"x": round(sx, 1), "y": round(sy, 1), "color": "#38bdf8" if is_rad else "#c084fc", "kind": "sen"})
+                    sx = max(8.0, min(192.0, ((float(wx) - 64.0) / 128.0) * 200.0))
+                    sy = max(8.0, min(192.0, (1.0 - (float(wy) - 64.0) / 128.0) * 200.0))
+                    ward_dots.append({
+                        "x": round(sx, 1),
+                        "y": round(sy, 1),
+                        "color": "#38bdf8" if is_rad else "#f472b6",
+                        "kind": "sen",
+                        "icon": sen_rad_uri if is_rad else sen_dire_uri,
+                    })
 
         # Top 6 support/utility contributors sorted by wards + healing + stuns
         def sup_score(p: Dict[str, Any]) -> float:

@@ -31,6 +31,8 @@ const I18N = {
     analyze_sub: "Scorecard, Gold/XP Graph, Laning, Benchmarks, Vision & Item Timings",
     analyze_btn: "Analyze",
     lang_toggle: "🌐 فارسی",
+    guest_login: "Login",
+    sl_title: "Steam32 Login",
     most_picked: "Most Picked",
     top_hero: "#1 Bracket Hero",
     loading: "Loading live data...",
@@ -77,6 +79,8 @@ const I18N = {
     analyze_sub: "اسکورکارد، نمودار گلد/XP، لاین‌ها، بنچمارک و تایمینگ آیتم‌ها",
     analyze_btn: "آنالیز",
     lang_toggle: "🌐 English",
+    guest_login: "ورود",
+    sl_title: "ورود با Steam32",
     most_picked: "پراستفاده‌ترین‌ها",
     top_hero: "هیروی شماره ۱ رنک",
     loading: "در حال دریافت داده‌های زنده...",
@@ -228,6 +232,7 @@ function applyLang() {
   if (STATE.activeTourId && STATE.currentTab === "tournament-detail") {
     renderTournamentDetailPage(STATE.activeTourId);
   }
+  updateHeaderAuthBtn();
   if (!localStorage.getItem("d2mt_player_id") && document.querySelector("#profileContent .profile-onboard")) {
     renderProfileEmptyState();
   }
@@ -1599,6 +1604,113 @@ function openTeamPickerModal(tourName, teamRoster, leagueId) {
   document.body.style.overflow = "hidden";
 }
 
+/* ================= OPTIONAL STEAM32 LOGIN & GUEST MODE ================= */
+
+function getStoredUser() {
+  const id = localStorage.getItem("d2mt_player_id") || "";
+  if (!id) return null;
+  let meta = {};
+  try {
+    meta = JSON.parse(localStorage.getItem("d2mt_player_meta") || "{}");
+  } catch (_) {}
+  return { id, name: meta.name || `Steam ${id}`, avatar: meta.avatar || "" };
+}
+
+function updateHeaderAuthBtn() {
+  const btn = document.getElementById("steamAuthBtn");
+  if (!btn) return;
+  const isFa = STATE.lang === "fa";
+  const user = getStoredUser();
+  if (user) {
+    btn.classList.add("signed-in");
+    btn.innerHTML = `${user.avatar ? `<img class="sa-avatar" src="${esc(user.avatar)}" alt="" />` : `<span class="sa-dot on"></span>`}<span class="sa-name">${esc(user.name)}</span>`;
+    btn.title = `${user.name} (Steam32: ${user.id})`;
+  } else {
+    btn.classList.remove("signed-in");
+    btn.innerHTML = `<span class="sa-dot"></span><span class="sa-name">${isFa ? "ورود / مهمان" : "Login • Guest"}</span>`;
+    btn.title = isFa ? "ورود اختیاری با Steam32 یا ادامه به عنوان مهمان" : "Optional Steam32 Login or browse as Guest";
+  }
+}
+
+function closeSteamLoginModal() {
+  document.getElementById("steamLoginModal")?.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+function openSteamLoginModal() {
+  const modal = document.getElementById("steamLoginModal");
+  const body = document.getElementById("slBody");
+  if (!modal || !body) return;
+  const isFa = STATE.lang === "fa";
+  const user = getStoredUser();
+
+  body.innerHTML = `
+    ${
+      user
+        ? `<div class="sl-current">
+            ${user.avatar ? `<img class="sl-cur-av" src="${esc(user.avatar)}" alt="" />` : `<div class="sl-cur-av mono">👤</div>`}
+            <div style="min-width:0;flex:1">
+              <div class="sl-cur-name">${esc(user.name)}</div>
+              <div class="muted tabular-nums">Steam32 ID: ${esc(user.id)}</div>
+            </div>
+            <button id="slGoProfileBtn" class="pill-btn accent" type="button">${isFa ? "پروفایل من" : "My Profile"}</button>
+          </div>`
+        : `<div class="sl-guest-badge"><span>👤 ${isFa ? "حالت فعلی: مهمان (Guest)" : "Current Mode: Guest"}</span></div>`
+    }
+    <p class="sl-desc">${
+      isFa
+        ? "ورود کاملاً اختیاری است و فقط برای نمایش تب پروفایل خودتان استفاده می‌شود. شناسه Steam32 شما فقط روی مرورگر دستگاه خودتان ذخیره می‌شود و هیچ تداخلی با کاربران دیگر ندارد."
+        : "Optional sign-in strictly for your Profile tab. Your Steam32 ID is saved privately in this browser only — other visitors never see it and accounts never collide."
+    }</p>
+    <form id="slForm" class="sl-form">
+      <input id="slInput" type="text" inputmode="numeric" value="${esc(user?.id || "")}" placeholder="${isFa ? "شناسه Steam32 / Friend ID..." : "Enter Steam32 / Friend ID..."}" />
+      <button type="submit" class="action-btn">${user ? (isFa ? "تغییر حساب" : "Switch Steam ID") : (isFa ? "ورود با Steam32" : "Sign In")}</button>
+    </form>
+    <div class="sl-footer-actions">
+      ${
+        user
+          ? `<button id="slSignOutBtn" class="pill-btn sl-guest-btn" type="button">${isFa ? "خروج و ادامه به عنوان مهمان" : "Sign Out → Continue as Guest"}</button>`
+          : `<button id="slGuestContinueBtn" class="pill-btn sl-guest-btn" type="button">${isFa ? "ادامه به عنوان مهمان (بدون ورود)" : "Continue as Guest"}</button>`
+      }
+    </div>
+    <div class="sl-tip">💡 ${
+      isFa
+        ? "شناسه Friend ID همان عددی است که در پروفایل بازی Dota 2 زیر نام شما نمایش داده می‌شود."
+        : "Find your Friend ID in Dota 2 → Profile right under your display name (make sure Expose Public Match Data is enabled)."
+    }</div>`;
+
+  body.querySelector("#slForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = body.querySelector("#slInput")?.value.trim() || "";
+    if (!val || !/^\d+$/.test(val)) return;
+    document.getElementById("playerIdInput").value = val;
+    closeSteamLoginModal();
+    switchTab("profile");
+    loadProfile(val);
+    syncRoute(false);
+  });
+  body.querySelector("#slGoProfileBtn")?.addEventListener("click", () => {
+    closeSteamLoginModal();
+    switchTab("profile");
+  });
+  body.querySelector("#slGuestContinueBtn")?.addEventListener("click", () => {
+    closeSteamLoginModal();
+  });
+  body.querySelector("#slSignOutBtn")?.addEventListener("click", () => {
+    localStorage.removeItem("d2mt_player_id");
+    localStorage.removeItem("d2mt_player_meta");
+    const inp = document.getElementById("playerIdInput");
+    if (inp) inp.value = "";
+    updateHeaderAuthBtn();
+    renderProfileEmptyState();
+    closeSteamLoginModal();
+    if (STATE.currentTab === "profile") syncRoute(true);
+  });
+
+  modal.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+
 /* ================= PROFILE TAB ================= */
 
 function renderProfileEmptyState() {
@@ -1608,16 +1720,17 @@ function renderProfileEmptyState() {
   el.innerHTML = `
     <div class="profile-onboard">
       <div class="po-icon">🎮</div>
-      <h2>${isFa ? "پروفایل دوتا ۲ خود را وصل کنید" : "Connect Your Dota 2 Profile"}</h2>
+      <h2>${isFa ? "ورود اختیاری با Steam32" : "Sign In with Your Steam32 ID"}</h2>
       <p class="po-desc">${
         isFa
-          ? "شناسه Steam32 (Friend ID) خود را وارد کنید تا آمار ۲۰ بازی اخیر، فرم برد/باخت، بهترین هیروها و هم‌تیمی‌های شما به صورت کاملاً شخصی نمایش داده شود."
-          : "Enter your own Dota 2 Friend ID (Steam32) to view your 20-game form, win/loss streak, signature heroes, and party peers."
+          ? "شناسه Steam32 (Friend ID) خود را وارد کنید تا آمار ۲۰ بازی اخیر، فرم برد/باخت، بهترین هیروها و هم‌تیمی‌های شما نمایش داده شود — یا بدون ورود به عنوان مهمان از بقیه بخش‌ها استفاده کنید."
+          : "Enter your Dota 2 Friend ID (Steam32) to view your 20-game form, win/loss streak, signature heroes, and party peers — or continue browsing as a Guest."
       }</p>
       <form id="profileOnboardForm" class="po-form">
         <input id="poInput" type="text" inputmode="numeric" placeholder="${isFa ? "مثلاً 123456789" : "Enter your Steam32 / Friend ID..."}" />
-        <button type="submit" class="action-btn">${isFa ? "نمایش پروفایل من" : "Load My Profile"}</button>
+        <button type="submit" class="action-btn">${isFa ? "ورود و نمایش پروفایل" : "Sign In & Load Profile"}</button>
       </form>
+      <button id="poGuestBtn" class="pill-btn" type="button">${isFa ? "ادامه به عنوان مهمان ← بازگشت به متا" : "Continue as Guest → Browse Meta"}</button>
       <div class="po-tips">
         <span>💡 ${
           isFa
@@ -1626,8 +1739,8 @@ function renderProfileEmptyState() {
         }</span>
         <span>🔒 ${
           isFa
-            ? "شناسه شما فقط روی مرورگر خودتان ذخیره می‌شود و برای کاربران دیگر نمایش داده نمی‌شود."
-            : "Saved privately in your browser only — never shared with other visitors."
+            ? "شناسه شما فقط روی مرورگر دستگاه خودتان ذخیره می‌شود — هر کاربر حساب جداگانه خودش را می‌بیند."
+            : "Stored privately in your browser only — every visitor has their own isolated session."
         }</span>
       </div>
     </div>`;
@@ -1638,8 +1751,10 @@ function renderProfileEmptyState() {
     if (val) {
       document.getElementById("playerIdInput").value = val;
       loadProfile(val);
+      syncRoute(false);
     }
   });
+  document.getElementById("poGuestBtn")?.addEventListener("click", () => switchTab("meta"));
 }
 
 async function loadProfile(playerId) {
@@ -1660,6 +1775,11 @@ async function loadProfile(playerId) {
     ]);
 
     const pInfo = prof?.profile || {};
+    localStorage.setItem(
+      "d2mt_player_meta",
+      JSON.stringify({ name: pInfo.personaname || `Steam ${playerId}`, avatar: pInfo.avatarfull || "" })
+    );
+    updateHeaderAuthBtn();
     const list = Array.isArray(recent) ? recent.slice(0, 20) : [];
     let w = 0, rw = 0, rg = 0, dw = 0, dg = 0, sk = 0, sd = 0, sa = 0, sgpm = 0, sxpm = 0;
     const strip = list.map((m) => {
@@ -1756,8 +1876,11 @@ async function loadProfile(playerId) {
     });
     document.getElementById("clearProfileBtn")?.addEventListener("click", () => {
       localStorage.removeItem("d2mt_player_id");
+      localStorage.removeItem("d2mt_player_meta");
       document.getElementById("playerIdInput").value = "";
+      updateHeaderAuthBtn();
       renderProfileEmptyState();
+      if (STATE.currentTab === "profile") syncRoute(true);
     });
   } catch (err) {
     el.innerHTML = `<div class="loading">Error loading profile: ${esc(err.message)}</div>`;
@@ -1824,10 +1947,14 @@ function buildMinimapSvg(m, wardDots = null) {
   let shapes = "";
   if (wardDots) {
     shapes = wardDots.map((w) => {
+      const wx = Number(w.x);
+      const wy = Number(w.y);
       if (w.kind === "sen") {
-        return `<rect x="${(Number(w.x) - 2.6).toFixed(1)}" y="${(Number(w.y) - 2.6).toFixed(1)}" width="5.2" height="5.2" transform="rotate(45 ${w.x} ${w.y})" fill="${w.color}" stroke="#000" stroke-width="1" opacity="0.92"/>`;
+        const src = w.side === "rad" ? "./assets/wards/sen_rad.png" : "./assets/wards/sen_dire.png";
+        return `<image href="${src}" x="${(wx - 6).toFixed(1)}" y="${(wy - 6).toFixed(1)}" width="12" height="12" opacity="0.96"/>`;
       }
-      return `<circle cx="${w.x}" cy="${w.y}" r="8.5" fill="${w.color}" opacity="0.22"/><circle cx="${w.x}" cy="${w.y}" r="3.8" fill="${w.color}" stroke="#000" stroke-width="1.2" opacity="0.96"/>`;
+      const src = w.side === "rad" ? "./assets/wards/obs_rad.png" : "./assets/wards/obs_dire.png";
+      return `<circle cx="${wx}" cy="${wy}" r="10.5" fill="${w.color}" opacity="0.18"/><image href="${src}" x="${(wx - 7).toFixed(1)}" y="${(wy - 7).toFixed(1)}" width="14" height="14" opacity="0.98"/>`;
     }).join("");
   } else {
     const tr = m.tower_status_radiant || 0, td = m.tower_status_dire || 0;
@@ -2076,25 +2203,28 @@ async function analyzeMatch(matchId) {
     const wardDots = [];
     for (const p of m.players) {
       const isRad = p.player_slot < 128;
+      const side = isRad ? "rad" : "dire";
       const obsCol = isRad ? "#4ade80" : "#f87171";
-      const senCol = isRad ? "#38bdf8" : "#c084fc";
+      const senCol = isRad ? "#38bdf8" : "#f472b6";
       for (const w of (p.obs_log || []).slice(0, 15)) {
         if (w.x != null && w.y != null) {
           wardDots.push({
-            x: Math.max(6, Math.min(194, ((w.x - 64) / 128) * 200)).toFixed(1),
-            y: Math.max(6, Math.min(194, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+            x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
+            y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
             color: obsCol,
             kind: "obs",
+            side,
           });
         }
       }
       for (const w of (p.sen_log || []).slice(0, 10)) {
         if (w.x != null && w.y != null) {
           wardDots.push({
-            x: Math.max(6, Math.min(194, ((w.x - 64) / 128) * 200)).toFixed(1),
-            y: Math.max(6, Math.min(194, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
+            x: Math.max(8, Math.min(192, ((w.x - 64) / 128) * 200)).toFixed(1),
+            y: Math.max(8, Math.min(192, (1 - (w.y - 64) / 128) * 200)).toFixed(1),
             color: senCol,
             kind: "sen",
+            side,
           });
         }
       }
@@ -2279,6 +2409,11 @@ async function init() {
   document.getElementById("teamPickerModal")?.addEventListener("click", (e) => {
     if (e.target.id === "teamPickerModal") closeTeamPickerModal();
   });
+  document.getElementById("steamAuthBtn")?.addEventListener("click", openSteamLoginModal);
+  document.getElementById("slCloseBtn")?.addEventListener("click", closeSteamLoginModal);
+  document.getElementById("steamLoginModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "steamLoginModal") closeSteamLoginModal();
+  });
   document.getElementById("proFilterInput").addEventListener("input", (e) => renderProFeed(e.target.value));
   document.getElementById("proLiveRefreshBtn")?.addEventListener("click", () => refreshLiveProMatches());
   document.getElementById("heroSearchInput")?.addEventListener("input", (e) => {
@@ -2298,6 +2433,11 @@ async function init() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      const slModal = document.getElementById("steamLoginModal");
+      if (slModal && !slModal.classList.contains("hidden")) {
+        closeSteamLoginModal();
+        return;
+      }
       const tpModal = document.getElementById("teamPickerModal");
       if (tpModal && !tpModal.classList.contains("hidden")) {
         closeTeamPickerModal();

@@ -315,10 +315,10 @@
               <rect width="200" height="200" fill="rgba(0,0,0,0.22)" />
               {% for w in ward_dots %}
               {% if w.kind == 'sen' %}
-              <rect x="{{ w.x - 2.6 }}" y="{{ w.y - 2.6 }}" width="5.2" height="5.2" transform="rotate(45 {{ w.x }} {{ w.y }})" fill="{{ w.color }}" stroke="#000" stroke-width="1" opacity="0.92" />
+              <image href="{{ w.icon }}" x="{{ w.x - 6 }}" y="{{ w.y - 6 }}" width="12" height="12" opacity="0.96" />
               {% else %}
-              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="8.5" fill="{{ w.color }}" opacity="0.22" />
-              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="3.8" fill="{{ w.color }}" stroke="#000" stroke-width="1.2" opacity="0.96" />
+              <circle cx="{{ w.x }}" cy="{{ w.y }}" r="10.5" fill="{{ w.color }}" opacity="0.18" />
+              <image href="{{ w.icon }}" x="{{ w.x - 7 }}" y="{{ w.y - 7 }}" width="14" height="14" opacity="0.98" />
               {% endif %}
               {% endfor %}
             </svg>

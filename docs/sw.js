@@ -1,4 +1,4 @@
-const CACHE_NAME = "aggro-shell-v18";
+const CACHE_NAME = "aggro-shell-v19";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,10 @@ const SHELL_ASSETS = [
   "./icon-192.png",
   "./icon-512.png",
   "./assets/minimap_742.png",
+  "./assets/wards/obs_rad.png",
+  "./assets/wards/obs_dire.png",
+  "./assets/wards/sen_rad.png",
+  "./assets/wards/sen_dire.png",
   "./assets/attrs/str.png",
   "./assets/attrs/agi.png",
   "./assets/attrs/int.png",
