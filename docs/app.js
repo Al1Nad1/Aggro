@@ -117,6 +117,9 @@ const STATE = {
   prevTab: "heroes",
   activeBuildHero: null,
   activeBuildPos: null,
+  activeMatchId: "",
+  isRestoringRoute: false,
+  historyDepth: 0,
   deferredPrompt: null,
 };
 
@@ -233,7 +236,54 @@ function applyLang() {
   }
 }
 
-function switchTab(tab, keepNav = null) {
+function buildPageRoute(tab = STATE.currentTab) {
+  if (tab === "meta") {
+    const rk = STATE.selectedRank || "immortal";
+    const rName = STATE.meta?.ranks?.[rk]?.name || "Meta";
+    return { hash: `#meta/${rk}`, title: `${rName} Meta — AGGRO` };
+  }
+  if (tab === "heroes") return { hash: "#heroes", title: "Heroes — AGGRO" };
+  if (tab === "hero-detail" && STATE.activeBuildHero) {
+    const hName = heroInfo(STATE.activeBuildHero)?.name || "Hero";
+    const pos = STATE.activeBuildPos || 1;
+    return { hash: `#hero/${STATE.activeBuildHero}/${pos}`, title: `${hName} Build — AGGRO` };
+  }
+  if (tab === "pro") return { hash: "#pro", title: "Pro Scene — AGGRO" };
+  if (tab === "tournament-detail" && STATE.activeTourId) {
+    const sub = STATE.activeTourSubtab || "bracket";
+    const tObj = (STATE.proFeed?.tournaments || []).find((t) => String(t.league_id) === String(STATE.activeTourId));
+    const tName = tObj?.name || "Tournament";
+    return { hash: `#tournament/${STATE.activeTourId}/${sub}`, title: `${tName} — AGGRO` };
+  }
+  if (tab === "profile") {
+    const pid = document.getElementById("playerIdInput")?.value.trim() || localStorage.getItem("d2mt_player_id") || "";
+    return { hash: pid ? `#profile/${pid}` : "#profile", title: "Profile — AGGRO" };
+  }
+  if (tab === "analyze") {
+    const mid = STATE.activeMatchId || document.getElementById("matchIdInput")?.value.trim() || "";
+    return { hash: mid ? `#analyze/${mid}` : "#analyze", title: mid ? `Match ${mid} — AGGRO` : "Match Analyzer — AGGRO" };
+  }
+  return { hash: `#${tab}`, title: "AGGRO — Dota 2 Analytics" };
+}
+
+function syncRoute(replace = false) {
+  const { hash, title } = buildPageRoute(STATE.currentTab);
+  document.title = title;
+  if (STATE.isRestoringRoute) return;
+  if (window.location.hash === hash) return;
+  try {
+    if (replace) {
+      history.replaceState({ hash }, "", hash);
+    } else {
+      history.pushState({ hash }, "", hash);
+      STATE.historyDepth += 1;
+    }
+  } catch (_) {
+    window.location.hash = hash;
+  }
+}
+
+function switchTab(tab, keepNav = null, opts = {}) {
   STATE.currentTab = tab;
   document.querySelectorAll(".tab-view").forEach((s) => s.classList.remove("active"));
   document.getElementById(`tab-${tab}`)?.classList.add("active");
@@ -241,7 +291,87 @@ function switchTab(tab, keepNav = null) {
   document.querySelectorAll(".nav-btn, .m-nav-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === navKey);
   });
+  if (!opts.skipRoute) syncRoute(Boolean(opts.replace));
   window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function goBackOr(fallbackTab) {
+  if (STATE.historyDepth > 0) {
+    STATE.historyDepth = Math.max(0, STATE.historyDepth - 1);
+    history.back();
+  } else {
+    switchTab(fallbackTab);
+  }
+}
+
+async function applyRouteFromHash(rawHash = window.location.hash) {
+  const clean = String(rawHash || "").replace(/^#\/?/, "").trim();
+  const parts = clean ? clean.split("/").map(decodeURIComponent) : ["meta"];
+  const page = parts[0] || "meta";
+
+  STATE.isRestoringRoute = true;
+  closeTeamPickerModal();
+  try {
+    if (page === "meta") {
+      const rk = parts[1];
+      if (rk && STATE.meta?.ranks?.[rk]) {
+        STATE.selectedRank = rk;
+        document.querySelectorAll("#rankSelector .rank-pill").forEach((x) => {
+          x.classList.toggle("active", x.dataset.rank === rk);
+        });
+        renderMetaRank(rk);
+      }
+      switchTab("meta", "meta", { skipRoute: true });
+    } else if (page === "heroes") {
+      switchTab("heroes", "heroes", { skipRoute: true });
+    } else if (page === "hero" && parts[1]) {
+      const hid = Number(parts[1]);
+      const pos = parts[2] ? Number(parts[2]) : null;
+      if (hid) {
+        const avail = STATE.builds?.hero_positions?.[String(hid)] || [];
+        const chosen = pos && STATE.builds?.builds?.[`${hid}_${pos}`] ? pos : (avail[0] || pos || 1);
+        STATE.activeBuildHero = hid;
+        STATE.activeBuildPos = chosen;
+        renderHeroDetailPage(hid, chosen);
+        switchTab("hero-detail", STATE.prevTab || "heroes", { skipRoute: true });
+      } else {
+        switchTab("heroes", "heroes", { skipRoute: true });
+      }
+    } else if (page === "pro") {
+      switchTab("pro", "pro", { skipRoute: true });
+    } else if (page === "tournament" && parts[1]) {
+      const lid = String(parts[1]);
+      const sub = ["bracket", "groups", "series", "heroes"].includes(parts[2]) ? parts[2] : "bracket";
+      STATE.activeTourId = lid;
+      STATE.activeTourSubtab = sub;
+      switchTab("tournament-detail", "pro", { skipRoute: true });
+      await ensureTournamentsData();
+      renderTournamentDetailPage(lid);
+    } else if (page === "profile") {
+      const pid = parts[1] || localStorage.getItem("d2mt_player_id") || "";
+      switchTab("profile", "profile", { skipRoute: true });
+      if (pid && /^\d+$/.test(pid)) {
+        const curInp = document.getElementById("playerIdInput");
+        if (curInp && curInp.value.trim() !== pid) {
+          curInp.value = pid;
+          loadProfile(pid);
+        }
+      }
+    } else if (page === "analyze") {
+      const mid = parts[1] || "";
+      switchTab("analyze", "analyze", { skipRoute: true });
+      if (mid && /^\d+$/.test(mid) && STATE.activeMatchId !== mid) {
+        document.getElementById("matchIdInput").value = mid;
+        analyzeMatch(mid);
+      }
+    } else {
+      switchTab("meta", "meta", { skipRoute: true });
+    }
+    const { title } = buildPageRoute(STATE.currentTab);
+    document.title = title;
+  } finally {
+    STATE.isRestoringRoute = false;
+  }
 }
 
 /* ================= META TAB ================= */
@@ -262,6 +392,7 @@ function renderMetaTab() {
       pillsEl.querySelectorAll(".rank-pill").forEach((x) => x.classList.toggle("active", x.dataset.rank === STATE.selectedRank));
       btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
       renderMetaRank(STATE.selectedRank);
+      if (STATE.currentTab === "meta") syncRoute(false);
     });
   });
   pillsEl.querySelector(".rank-pill.active")?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -449,6 +580,7 @@ function renderHeroDetailPage(heroId, pos) {
       const nextPos = Number(btn.dataset.p);
       STATE.activeBuildPos = nextPos;
       renderHeroDetailPage(heroId, nextPos);
+      syncRoute(false);
     });
   });
 
@@ -1091,6 +1223,7 @@ function renderTournamentDetailPage(leagueId) {
     tabsEl.querySelectorAll(".subtab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         STATE.activeTourSubtab = btn.dataset.tst;
+        syncRoute(false);
         renderTournamentDetailPage(leagueId);
       });
     });
@@ -1634,8 +1767,9 @@ async function loadProfile(playerId) {
 /* ================= MATCH ANALYZER TAB ================= */
 
 function openMatchAnalyzer(matchId) {
-  switchTab("analyze");
+  STATE.activeMatchId = String(matchId);
   document.getElementById("matchIdInput").value = matchId;
+  switchTab("analyze");
   analyzeMatch(String(matchId));
 }
 
@@ -1723,6 +1857,8 @@ async function analyzeMatch(matchId) {
     el.innerHTML = `<div class="loading">Enter a valid numeric Dota 2 Match ID.</div>`;
     return;
   }
+  STATE.activeMatchId = String(matchId);
+  if (STATE.currentTab === "analyze") syncRoute(false);
   el.innerHTML = `<div class="loading">🔎 Fetching full match ${esc(matchId)} from OpenDota...</div>`;
 
   try {
@@ -2132,13 +2268,13 @@ async function init() {
   });
   document.getElementById("brandHome")?.addEventListener("click", () => switchTab("meta"));
   document.getElementById("heroDetailBackBtn")?.addEventListener("click", () => {
-    if (STATE.prevTab === "tournament-detail" && STATE.activeTourId) {
-      switchTab("tournament-detail", "pro");
-    } else {
-      switchTab(STATE.prevTab || "heroes");
-    }
+    goBackOr(STATE.prevTab === "tournament-detail" ? "pro" : (STATE.prevTab || "heroes"));
   });
-  document.getElementById("tourDetailBackBtn")?.addEventListener("click", () => switchTab("pro"));
+  document.getElementById("tourDetailBackBtn")?.addEventListener("click", () => goBackOr("pro"));
+  window.addEventListener("popstate", () => applyRouteFromHash(window.location.hash));
+  window.addEventListener("hashchange", () => {
+    if (!STATE.isRestoringRoute) applyRouteFromHash(window.location.hash);
+  });
   document.getElementById("tpCloseBtn")?.addEventListener("click", closeTeamPickerModal);
   document.getElementById("teamPickerModal")?.addEventListener("click", (e) => {
     if (e.target.id === "teamPickerModal") closeTeamPickerModal();
@@ -2151,11 +2287,14 @@ async function init() {
   });
   document.getElementById("profileForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    loadProfile(document.getElementById("playerIdInput").value.trim());
+    const pid = document.getElementById("playerIdInput").value.trim();
+    loadProfile(pid);
+    if (pid) syncRoute(false);
   });
   document.getElementById("analyzeForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    analyzeMatch(document.getElementById("matchIdInput").value.trim());
+    const mid = document.getElementById("matchIdInput").value.trim();
+    analyzeMatch(mid);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
@@ -2165,13 +2304,9 @@ async function init() {
         return;
       }
       if (STATE.currentTab === "hero-detail") {
-        if (STATE.prevTab === "tournament-detail" && STATE.activeTourId) {
-          switchTab("tournament-detail", "pro");
-        } else {
-          switchTab(STATE.prevTab || "heroes");
-        }
+        goBackOr(STATE.prevTab === "tournament-detail" ? "pro" : (STATE.prevTab || "heroes"));
       } else if (STATE.currentTab === "tournament-detail") {
-        switchTab("pro");
+        goBackOr("pro");
       }
     }
   });
@@ -2203,9 +2338,17 @@ async function init() {
       renderProfileEmptyState();
     }
     const firstProId = proFeed?.matches?.[0]?.match_id;
-    if (firstProId) {
+    if (firstProId && !window.location.hash.startsWith("#analyze/")) {
+      STATE.activeMatchId = String(firstProId);
       document.getElementById("matchIdInput").value = firstProId;
       analyzeMatch(String(firstProId));
+    }
+
+    // Hydrate initial URL route cleanly (supports direct deep links + browser Back/Forward!)
+    if (window.location.hash && window.location.hash !== "#") {
+      await applyRouteFromHash(window.location.hash);
+    } else {
+      syncRoute(true);
     }
   } catch (err) {
     document.getElementById("metaUpdated").textContent = "Run publish_web_data or wait for GitHub Actions deploy to populate data.";

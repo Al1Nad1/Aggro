@@ -831,14 +831,14 @@ body {
   line-height: 0;
 }
 .aghs-hud img {
-  height: 30px;
+  height: 36px;
   width: auto;
   object-fit: contain;
   display: block;
 }
-.aghs-hud.sm img { height: 24px; }
+.aghs-hud.sm img { height: 28px; }
 .aghs-hud.active img {
-  filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.55));
+  filter: drop-shadow(0 0 3px rgba(224, 242, 254, 0.95)) drop-shadow(0 0 9px rgba(56, 189, 248, 0.95)) brightness(1.22);
 }
 .hd-aghs-badge {
   display: inline-flex;
@@ -2347,7 +2347,7 @@ body {
   .items-6 { grid-area: items; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; min-width: 0; }
   .p-extras { grid-area: extras; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px 3px; height: 100%; min-width: 0; }
   .p-extras .neutral-orb { order: -1; width: 24px; height: 24px; }
-  .p-extras .aghs-hud img { height: 28px; }
+  .p-extras .aghs-hud img { height: 34px; }
   .p-substats { grid-area: sub; font-size: 10px; padding: 3px 6px; min-width: 0; }
   .tower-grid { grid-template-columns: 54px 1fr 54px; gap: 6px; }
   .kda-row-web { grid-template-columns: 48px 1fr 48px; gap: 5px; }
