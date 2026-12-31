@@ -891,14 +891,22 @@ function renderHeroesExplorer() {
     </button>`;
   };
 
+  const ATTR_LABELS = {
+    str: { en: "Strength", fa: "قدرتی (Strength)" },
+    agi: { en: "Agility", fa: "چابکی (Agility)" },
+    int: { en: "Intelligence", fa: "هوش (Intelligence)" },
+    uni: { en: "Universal", fa: "یونیورسال (Universal)" },
+  };
+
   gridEl.innerHTML = attrsToRender
     .map((ak) => {
       const group = filtered
         .filter((h) => h.attr === ak)
         .sort((a, b) => a.name.localeCompare(b.name));
       if (!group.length) return "";
+      const aLbl = ATTR_LABELS[ak] ? (isFa ? ATTR_LABELS[ak].fa : ATTR_LABELS[ak].en) : ak.toUpperCase();
       return `<div class="attr-section">
-        <div class="attr-sec-head"><img src="./assets/attrs/${ak}.png" alt="${ak}" /></div>
+        <div class="attr-sec-head attr-${ak}"><img src="./assets/attrs/${ak}.png" alt="${esc(aLbl)}" /><span class="attr-sec-title">${esc(aLbl)}</span></div>
         <div class="heroes-portrait-grid">${group.map(renderTile).join("")}</div>
       </div>`;
     })

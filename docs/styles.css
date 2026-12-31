@@ -656,11 +656,22 @@ body {
 .attr-sec-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border-subtle);
 }
-.attr-sec-head img { width: 24px; height: 24px; object-fit: contain; display: block; }
+.attr-sec-head img { width: 24px; height: 24px; object-fit: contain; display: block; flex-shrink: 0; }
+.attr-sec-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.9px;
+  color: var(--text-primary);
+}
+.attr-sec-head.attr-str .attr-sec-title { color: #F87171; }
+.attr-sec-head.attr-agi .attr-sec-title { color: #4ADE80; }
+.attr-sec-head.attr-int .attr-sec-title { color: #38BDF8; }
+.attr-sec-head.attr-uni .attr-sec-title { color: #FBBF24; }
 
 .heroes-portrait-grid {
   display: grid;
